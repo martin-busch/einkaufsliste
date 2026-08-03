@@ -1,0 +1,8 @@
+# Vom Installer erzeugte Konfiguration mit Zugangsdaten – niemals einchecken
+/config.php
+
+# Laufzeitdaten
+/uploads/*
+!/uploads/.htaccess
+/sessions/*
+!/sessions/.htaccess

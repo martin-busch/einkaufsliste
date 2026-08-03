@@ -1,0 +1,101 @@
+/* Familien-Einkaufsliste – eigene Styles (mobile-first) */
+
+/* Farbthema: dunkles, kräftiges Blau als Akzent, Pantone "Cloud Dancer" als Hintergrund.
+   Bootstrap nutzt intern die "success"-Variablen, daher werden diese hier umgefärbt. */
+:root {
+    --bs-success: #16479e;
+    --bs-success-rgb: 22, 71, 158;
+    --bs-success-text-emphasis: #0e2f6b;
+    --bs-success-bg-subtle: #dde7f7;
+    --bs-success-border-subtle: #b8cdf0;
+    --bs-tertiary-bg: #f0eee9;      /* Pantone 11-4201 Cloud Dancer */
+    --bs-tertiary-bg-rgb: 240, 238, 233;
+}
+.btn-success {
+    --bs-btn-bg: #16479e;           --bs-btn-border-color: #16479e;
+    --bs-btn-hover-bg: #113a85;     --bs-btn-hover-border-color: #113a85;
+    --bs-btn-active-bg: #0f3374;    --bs-btn-active-border-color: #0f3374;
+    --bs-btn-disabled-bg: #16479e;  --bs-btn-disabled-border-color: #16479e;
+}
+.btn-outline-success {
+    --bs-btn-color: #16479e;        --bs-btn-border-color: #16479e;
+    --bs-btn-hover-bg: #16479e;     --bs-btn-hover-border-color: #16479e;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-active-bg: #113a85;    --bs-btn-active-border-color: #113a85;
+    --bs-btn-active-color: #fff;
+    --bs-btn-disabled-color: #16479e;
+}
+
+.app-main { max-width: 720px; }
+
+.login-wrap { max-width: 400px; }
+
+/* Avatar in der Navigation */
+.avatar {
+    width: 32px; height: 32px; border-radius: 50%;
+    object-fit: cover; display: inline-block; vertical-align: middle;
+    flex-shrink: 0;
+}
+.avatar-initials {
+    background: rgba(255,255,255,.25); color: #fff; text-align: center;
+    line-height: 32px; font-weight: 600;
+}
+
+/* Eingabekarte bleibt beim Scrollen sichtbar */
+.add-card { position: sticky; top: 64px; z-index: 1010; }
+
+/* Listenzeilen: große Touch-Flächen */
+.item-row {
+    display: flex; align-items: center; gap: .75rem;
+    padding: .65rem .75rem; cursor: pointer; user-select: none;
+}
+.item-row:active { background: var(--bs-secondary-bg); }
+.item-name { font-size: 1.05rem; line-height: 1.25; overflow-wrap: anywhere; }
+.item-details, .item-meta {
+    font-size: .8rem; color: var(--bs-secondary-color);
+    line-height: 1.2; overflow-wrap: anywhere;
+}
+.item-text { flex: 1 1 auto; min-width: 0; }
+
+.check-btn {
+    flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%;
+    border: 2px solid var(--bs-success); background: transparent;
+    color: #fff; font-size: 1rem; line-height: 1; padding: 0;
+}
+.item-done .check-btn { background: var(--bs-success); border-color: var(--bs-success); }
+.item-done .item-name { text-decoration: line-through; color: var(--bs-secondary-color); }
+
+.del-btn {
+    flex: 0 0 auto; width: 34px; height: 34px; border: 0; border-radius: 50%;
+    background: transparent; color: var(--bs-secondary-color);
+    font-size: 1.4rem; line-height: 1; padding: 0;
+}
+.del-btn:active { background: var(--bs-danger-bg-subtle); color: var(--bs-danger); }
+
+.item-checking { opacity: .4; }
+
+/* Vorschlags-Chips */
+.suggestions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.suggestions:empty { display: none; }
+.chip {
+    border: 1px solid var(--bs-border-color); border-radius: 999px;
+    background: var(--bs-body-bg); color: var(--bs-body-color);
+    padding: .25rem .7rem; font-size: .85rem;
+}
+.chip:active { background: var(--bs-success-bg-subtle); border-color: var(--bs-success); }
+
+.shopping-active { border-width: 2px; }
+
+/* Statistik */
+.stat-avatar {
+    width: 28px; height: 28px; border-radius: 50%; object-fit: cover;
+}
+
+@media (max-width: 575.98px) {
+    .add-card { top: 56px; }
+    /* Navigation kompakt halten, damit Links + Avatar sicher in 360-390px passen */
+    .navbar .container-fluid { padding-left: .75rem; padding-right: .75rem; }
+    .navbar .navbar-brand { margin-right: .25rem; }
+    .navbar .nav-link { padding-left: .45rem; padding-right: .45rem; font-size: .95rem; }
+    .navbar .nav-item:last-child .nav-link { padding-right: 0; }
+}

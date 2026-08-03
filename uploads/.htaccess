@@ -1,0 +1,13 @@
+Options -Indexes
+
+# In diesem Verzeichnis darf niemals Code ausgefuehrt werden
+RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .phar
+RemoveType .php .phtml
+<FilesMatch "\.(?i:php[0-9]?|phtml|phar|cgi|pl|py|sh)$">
+    Require all denied
+</FilesMatch>
+
+# Nur Bilder ausliefern
+<FilesMatch "^(?!.*\.(?i:jpg|jpeg)$).*$">
+    Require all denied
+</FilesMatch>

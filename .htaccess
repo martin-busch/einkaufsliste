@@ -1,0 +1,13 @@
+Options -Indexes
+DirectoryIndex index.php
+AddDefaultCharset utf-8
+
+# Konfigurationsdatei niemals ausliefern
+<Files "config.php">
+    Require all denied
+</Files>
+
+# Versteckte Dateien (.htaccess, .git, ...) sperren
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>

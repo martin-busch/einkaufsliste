@@ -1,0 +1,70 @@
+# 🛒 Einkaufsliste
+
+Eine selbst gehostete, gemeinsame Einkaufsliste für Familie, Haushalt oder WG – inspiriert von Apps wie Bring!, aber ohne Cloud-Zwang: Die Daten bleiben auf dem eigenen Webspace. Läuft als installierbare Web-App (PWA) auf jedem Smartphone, Tablet oder Desktop.
+
+> 🤖 **Dieses Projekt wurde vollständig mit [Claude Code](https://claude.com/claude-code) erstellt** – Konzept, Code, Installer und Dokumentation stammen aus der Arbeit mit Anthropics KI-Coding-Tool. Es entstand als privates Familienprojekt und wird als solches geteilt.
+>
+> ⚠️ **Nutzung auf eigene Gefahr:** Die Software wird ohne jede Gewährleistung oder Support bereitgestellt (siehe [MIT-Lizenz](LICENSE)). Wer sie installiert, ist selbst für Betrieb, Datensicherung und Absicherung des eigenen Webspace verantwortlich. Vor dem Einsatz bitte den Code prüfen – insbesondere, wenn die App öffentlich erreichbar ist.
+
+## Funktionen
+
+- **Gemeinsame Liste in Echtzeit** – alle Mitglieder sehen dieselbe Liste, Änderungen erscheinen automatisch (5-Sekunden-Abgleich), ohne dass die Seite neu geladen werden muss
+- **Lernende Sortierung** – die Liste merkt sich, in welcher Reihenfolge Artikel im Laden abgehakt werden, und sortiert sich mit der Zeit passend zum Laufweg
+- **Einkaufs-Modus** – „Einkauf starten“, abhaken, „Einkauf beenden“; abgehakte Artikel landen mit Käufer und Zeitpunkt in der Historie
+- **Autocomplete & Schnell-Vorschläge** – einmal gekaufte Artikel werden vorgeschlagen, häufige zuerst
+- **Details je Artikel** – optionale Angaben wie Menge oder Marke
+- **Statistik** – wer kauft am meisten, Top-Artikel, letzte Einkäufe
+- **Benutzerverwaltung** – Admin-Backend zum Anlegen von Mitgliedern (Aktivierung per Mail-Link oder manuell weitergegebenem Link), Profilbilder, Artikeldatenbank pflegen
+- **PWA** – „Zum Startbildschirm hinzufügen“ ergibt eine App mit eigenem Icon, inklusive Offline-Hinweisseite
+- **Ohne Framework, ohne Composer** – reines PHP + Vanilla-JS + Bootstrap, bewusst einfach gehalten für klassisches Shared Hosting
+
+## Voraussetzungen / Anforderungen an den Webspace
+
+Die App ist für klassisches Shared Hosting (z. B. all-inkl, Ionos, Strato, Netcup …) gebaut. Benötigt wird:
+
+| Anforderung | Details |
+|---|---|
+| **Webserver** | Apache 2.4 mit aktivierter `.htaccess`-Unterstützung (Schutz von `config.php`, `inc/`, `sessions/`, `uploads/`) |
+| **PHP** | Version **8.1 oder neuer** |
+| **PHP-Erweiterungen** | `pdo_mysql` (Datenbank), `gd` (Profilbilder), `mbstring` (UTF-8), `fileinfo` (Upload-Prüfung), `openssl` (TLS für Mailversand) – bei praktisch allen Hostern Standard |
+| **Datenbank** | MySQL ≥ 5.7 oder MariaDB ≥ 10.2, eine leere Datenbank mit Zugangsdaten (utf8mb4 wird von der App gesetzt) |
+| **HTTPS** | Zwingend empfohlen; ohne HTTPS ist keine PWA-Installation („Zum Startbildschirm hinzufügen“) möglich. Bei den meisten Hostern per Let's Encrypt kostenlos |
+| **SMTP-Postfach** | *Optional* – für automatische Aktivierungs- und Passwort-Reset-Mails (STARTTLS, meist Port 587). Ohne SMTP zeigt das Backend die Links zum manuellen Weitergeben an |
+| **Speicherplatz** | ca. 1 MB für die App plus Platz für Profilbilder (je ~20 KB) |
+| **Schreibrechte** | PHP muss ins App-Verzeichnis schreiben dürfen (`config.php` bei der Installation, Ordner `uploads/` und `sessions/`) |
+
+**Nicht** benötigt werden: Composer, Node.js, Cronjobs, Shell-Zugang oder ein eigener Server.
+
+## Installation
+
+1. **Datenbank anlegen** – im Kundenmenü des Hosters eine leere MySQL/MariaDB-Datenbank erstellen und Zugangsdaten notieren.
+2. **Dateien hochladen** – den kompletten Inhalt dieses Ordners per FTP/SFTP in das Zielverzeichnis auf dem Webspace laden (Hauptverzeichnis oder Unterordner, z. B. `/einkauf`).
+3. **Installer aufrufen** – `https://deine-domain.tld/pfad/install.php` im Browser öffnen. Der Assistent
+   - prüft die Server-Voraussetzungen,
+   - fragt App-Name, Basis-URL, Datenbank-, SMTP- (optional) und Admin-Zugangsdaten ab,
+   - legt alle Tabellen und dein Admin-Konto an,
+   - schreibt die Konfiguration nach `config.php`
+   - und **löscht sich anschließend selbst** (falls das nicht klappt, erscheint ein Hinweis – dann `install.php` bitte manuell löschen).
+4. **Anmelden** – unter `login.php` mit dem eben angelegten Admin-Konto einloggen und im Backend weitere Mitglieder einladen.
+
+> **Sicherheitshinweis:** Zwischen Hochladen und Ausführen des Installers sollte möglichst wenig Zeit liegen, da `install.php` bis zum Abschluss ohne Anmeldung erreichbar ist. Nach erfolgreicher Installation verweigert das Skript jede weitere Ausführung.
+
+### Aktualisieren
+
+Neue Version einfach über die bestehenden Dateien hochladen – **ohne** `config.php` zu überschreiben (steht ohnehin in `.gitignore` und ist in Releases nicht enthalten). `install.php` startet bei vorhandener `config.php` nicht erneut.
+
+### Neuinstallation
+
+`config.php` löschen, Tabellen in der Datenbank leeren/löschen, `install.php` erneut hochladen und aufrufen.
+
+## Technik
+
+- **Backend:** PHP (PDO/MySQL, Sessions, CSRF-Schutz, Rate-Limiting beim Login, Security-Header inkl. CSP)
+- **Frontend:** Bootstrap 5 + Vanilla-JavaScript (kein Build-Schritt), JSON-API mit Versions-Abgleich für den Live-Sync
+- **Mail:** minimaler eigener SMTP-Client (STARTTLS + AUTH LOGIN), keine Abhängigkeiten
+- **Uploads:** Profilbilder werden serverseitig neu kodiert und auf 256×256 px beschnitten (entfernt Metadaten und eingebetteten Schadcode); der Upload-Ordner ist per `.htaccess` auf JPG-Auslieferung beschränkt und für Code-Ausführung gesperrt
+- **Sessions:** eigener Session-Ordner mit 30 Tagen Laufzeit (unabhängig von der Systembereinigung des Hosters)
+
+## Lizenz
+
+[MIT](LICENSE) – frei nutzbar, auch kommerziell. Beiträge willkommen!
