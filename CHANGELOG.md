@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Einkaufsliste. Das Format orientiert sich 
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionierung an
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.1.1] – 2026-09-13
+
+### Sicherheit
+
+- **`.htaccess` erzwingt jetzt HTTPS.** Bisher war die Anmeldeseite auch über `http://`
+  erreichbar, ohne jede Umleitung – ein dort eingegebenes Passwort wäre im Klartext
+  übers Netz gegangen, und das Session-Cookie hätte kein `Secure`-Flag bekommen. Die
+  Umleitung berücksichtigt Hoster, die TLS vor dem Webserver terminieren, und steckt in
+  `<IfModule mod_rewrite.c>`. Wer bewusst ohne TLS betreibt, entfernt den Block.
+
+Ein Update von 1.1 auf 1.1.1 ist ein reiner Datei-Upload; am Datenbankschema ändert
+sich nichts.
+
 ## [1.1] – 2026-09-13
 
 ### Geändert
@@ -51,9 +64,6 @@ Alle nennenswerten Änderungen an der Einkaufsliste. Das Format orientiert sich 
   werden protokolliert statt ausgegeben. Vorher konnte ein Datenbankfehler
   Benutzername, Hostnamen und Serverpfade im Browser anzeigen; im Backend erschienen
   rohe SQL-Fehlertexte, weil `PDOException` von `RuntimeException` erbt.
-- **`.htaccess` erzwingt HTTPS.** Bisher war die Anmeldeseite auch über `http://`
-  erreichbar, ohne jede Umleitung – ein dort eingegebenes Passwort wäre im Klartext
-  übers Netz gegangen, und das Session-Cookie hätte kein `Secure`-Flag bekommen.
 - **`.htaccess` sperrt jetzt auch Punkt-Verzeichnisse.** Wer die App per `git clone`
   ausrollt, lieferte sonst `/.git/` samt Historie aus.
 - **Zusätzliche Security-Header:** `Cross-Origin-Opener-Policy`,
@@ -115,7 +125,7 @@ Artikeldatenbank, Benutzer, Historie und Statistik bleiben vollständig erhalten
   Abhaken eine Runde. Die Zahl wächst dadurch schneller und ist mit den Werten von
   vorher nicht direkt vergleichbar. Die alten Werte bleiben unverändert erhalten.
 - Alle eigenen Dateien unter `assets/` werden jetzt mit Versionskennung eingebunden
-  (`app.js?v=1.1`). Ohne das hätte ein bereits installiertes Gerät nach dem Update
+  (`app.js?v=1.1.1`). Ohne das hätte ein bereits installiertes Gerät nach dem Update
   die alte, zwischengespeicherte `app.js` zum neuen HTML bekommen – die Liste wäre
   beim ersten Öffnen leer geblieben.
 
@@ -125,5 +135,6 @@ Artikeldatenbank, Benutzer, Historie und Statistik bleiben vollständig erhalten
   (PHP + MySQL/MariaDB) mit Installations-Assistent, lernender Sortierung,
   Einkaufs-Modus, Autocomplete, Statistik, Benutzerverwaltung und Admin-Backend.
 
+[1.1.1]: ../../releases/tag/v1.1.1
 [1.1]: ../../releases/tag/v1.1
 [1.0]: ../../releases/tag/v1.0

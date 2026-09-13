@@ -1,6 +1,6 @@
 # 🛒 Einkaufsliste
 
-**Aktuelle Version: 1.1** · [Änderungsverlauf](CHANGELOG.md) · [Releases](../../releases)
+**Aktuelle Version: 1.1.1** · [Änderungsverlauf](CHANGELOG.md) · [Releases](../../releases)
 
 Eine selbst gehostete, gemeinsame Einkaufsliste für Familie, Haushalt oder WG – inspiriert von Apps wie Bring!, aber ohne Cloud-Zwang: Die Daten bleiben auf dem eigenen Webspace. Läuft als installierbare Web-App (PWA) auf jedem Smartphone, Tablet oder Desktop.
 
