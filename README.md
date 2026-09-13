@@ -82,10 +82,11 @@ Was die App selbst mitbringt:
 - Fehler landen ausschließlich im Server-Log: Datenbank-Benutzer, Hostnamen und Serverpfade erreichen nie den Browser
 - Alle Datenbankzugriffe sind parametrisiert; jede Ausgabe wird maskiert (`h()` serverseitig, `esc()` im JavaScript)
 - `.htaccess` sperrt `config.php`, `inc/`, `sessions/` sowie sämtliche Punkt-Pfade – ein versehentlich mit ausgerolltes `.git/` ist damit nicht abrufbar
+- `.htaccess` leitet `http://` auf `https://` um, damit ein versehentlich unverschlüsselt aufgerufenes Anmeldeformular kein Passwort im Klartext überträgt (läuft deine Installation bewusst ohne TLS, entferne den `mod_rewrite`-Block)
 
 Was **du** auf deinem Webspace ergänzen solltest:
 
-- **HTTPS erzwingen und HSTS setzen.** Die App liefert bewusst keinen `Strict-Transport-Security`-Header aus, weil er für die gesamte Domain gilt und nicht nur für das Unterverzeichnis der App. Wenn deine Domain durchgängig über HTTPS läuft, gehört er in die Server- bzw. Domainkonfiguration.
+- **HSTS setzen.** Die App liefert bewusst keinen `Strict-Transport-Security`-Header aus, weil er für die gesamte Domain gilt und nicht nur für das Unterverzeichnis der App – und weil er sich nicht kurzfristig zurücknehmen lässt. Wenn deine Domain durchgängig über HTTPS läuft, gehört er in die Server- bzw. Domainkonfiguration.
 - **`install.php` nach der Installation löschen.** Bis zum Abschluss ist die Datei ohne Anmeldung erreichbar; sie löscht sich selbst, meldet aber, wenn das nicht klappt.
 - **Regelmäßige Datensicherung** der Datenbank und des Ordners `uploads/`.
 

@@ -51,6 +51,9 @@ Alle nennenswerten Änderungen an der Einkaufsliste. Das Format orientiert sich 
   werden protokolliert statt ausgegeben. Vorher konnte ein Datenbankfehler
   Benutzername, Hostnamen und Serverpfade im Browser anzeigen; im Backend erschienen
   rohe SQL-Fehlertexte, weil `PDOException` von `RuntimeException` erbt.
+- **`.htaccess` erzwingt HTTPS.** Bisher war die Anmeldeseite auch über `http://`
+  erreichbar, ohne jede Umleitung – ein dort eingegebenes Passwort wäre im Klartext
+  übers Netz gegangen, und das Session-Cookie hätte kein `Secure`-Flag bekommen.
 - **`.htaccess` sperrt jetzt auch Punkt-Verzeichnisse.** Wer die App per `git clone`
   ausrollt, lieferte sonst `/.git/` samt Historie aus.
 - **Zusätzliche Security-Header:** `Cross-Origin-Opener-Policy`,
