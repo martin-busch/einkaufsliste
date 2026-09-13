@@ -1,17 +1,21 @@
 <?php
 declare(strict_types=1);
-require __DIR__ . '/inc/bootstrap.php';
-require __DIR__ . '/inc/layout.php';
+require_once __DIR__ . '/inc/bootstrap.php';
+require_once __DIR__ . '/inc/layout.php';
 
 $error = null;
 $tokenRaw = (string)($_GET['token'] ?? $_POST['token'] ?? '');
 $tokenRow = null;
 
 if ($tokenRaw !== '' && preg_match('/^[a-f0-9]{64}$/', $tokenRaw)) {
+    // Der Zusatz zu u.active lässt die Erst-Aktivierung (noch kein Passwort
+    // gesetzt) unverändert zu, verhindert aber, dass ein absichtlich
+    // deaktivierter Zugang sich über einen alten Link selbst reaktiviert.
     $st = db()->prepare(
         'SELECT t.id AS token_id, t.expires_at, u.id AS user_id, u.name, u.username
            FROM password_tokens t JOIN users u ON u.id = t.user_id
-          WHERE t.token_hash = ? AND t.used_at IS NULL AND t.expires_at > ?'
+          WHERE t.token_hash = ? AND t.used_at IS NULL AND t.expires_at > ?
+            AND (u.active = 1 OR u.pass_hash IS NULL)'
     );
     $st->execute([hash('sha256', $tokenRaw), now()]);
     $tokenRow = $st->fetch() ?: null;
@@ -37,13 +41,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Die beiden Passwörter stimmen nicht überein.';
     } else {
         $db = db();
-        $db->prepare('UPDATE users SET pass_hash = ?, active = 1 WHERE id = ?')
-           ->execute([password_hash($p1, PASSWORD_DEFAULT), (int)$tokenRow['user_id']]);
-        $db->prepare('UPDATE password_tokens SET used_at = ? WHERE id = ?')
-           ->execute([now(), (int)$tokenRow['token_id']]);
-        flash_set('success', 'Passwort gespeichert – du kannst dich jetzt anmelden.');
-        header('Location: login.php');
-        exit;
+        // Token zuerst entwerten: Der Vorbehalt used_at IS NULL sorgt dafür, dass
+        // zwei parallel abgeschickte Formulare nicht beide ein Passwort setzen.
+        $st = $db->prepare('UPDATE password_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL');
+        $st->execute([now(), (int)$tokenRow['token_id']]);
+        if ($st->rowCount() !== 1) {
+            $error = 'Dieser Link wurde bereits verwendet. Bitte melde dich mit dem neuen Passwort an.';
+        } else {
+            $db->prepare('UPDATE users SET pass_hash = ?, active = 1 WHERE id = ?')
+               ->execute([password_hash($p1, PASSWORD_DEFAULT), (int)$tokenRow['user_id']]);
+            flash_set('success', 'Passwort gespeichert – du kannst dich jetzt anmelden.');
+            header('Location: login.php');
+            exit;
+        }
     }
 }
 

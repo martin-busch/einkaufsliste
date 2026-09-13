@@ -1,5 +1,7 @@
 # 🛒 Einkaufsliste
 
+**Aktuelle Version: 1.1** · [Änderungsverlauf](CHANGELOG.md) · [Releases](../../releases)
+
 Eine selbst gehostete, gemeinsame Einkaufsliste für Familie, Haushalt oder WG – inspiriert von Apps wie Bring!, aber ohne Cloud-Zwang: Die Daten bleiben auf dem eigenen Webspace. Läuft als installierbare Web-App (PWA) auf jedem Smartphone, Tablet oder Desktop.
 
 > 🤖 **Dieses Projekt wurde vollständig mit [Claude Code](https://claude.com/claude-code) erstellt** – Konzept, Code, Installer und Dokumentation stammen aus der Arbeit mit Anthropics KI-Coding-Tool. Es entstand als privates Familienprojekt und wird als solches geteilt.
@@ -9,10 +11,11 @@ Eine selbst gehostete, gemeinsame Einkaufsliste für Familie, Haushalt oder WG �
 ## Funktionen
 
 - **Gemeinsame Liste in Echtzeit** – alle Mitglieder sehen dieselbe Liste, Änderungen erscheinen automatisch (5-Sekunden-Abgleich), ohne dass die Seite neu geladen werden muss
+- **Eingabe in einem Rutsch** – Artikelname und optionale Details (Menge, Marke, …) stehen direkt untereinander; Enter legt an, ohne Umweg über einen zusätzlichen Knopf
 - **Lernende Sortierung** – die Liste merkt sich, in welcher Reihenfolge Artikel im Laden abgehakt werden, und sortiert sich mit der Zeit passend zum Laufweg
-- **Einkaufs-Modus** – „Einkauf starten“, abhaken, „Einkauf beenden“; abgehakte Artikel landen mit Käufer und Zeitpunkt in der Historie
+- **Abhaken ohne Vorlauf** – kein Starten und Beenden eines Einkaufs: Abgehaktes verschwindet aus der Liste und steht durchgestrichen darunter, bis jemand auf „🧹 Aufräumen“ tippt. Versehentlich Abgehaktes holt ein Antippen zurück
 - **Autocomplete & Schnell-Vorschläge** – einmal gekaufte Artikel werden vorgeschlagen, häufige zuerst
-- **Details je Artikel** – optionale Angaben wie Menge oder Marke
+- **Schlanke Artikeldatenbank** – gespeichert wird nur der Artikelname; Details wie „2 Liter“ oder „von der Bäckerei“ hängen am einzelnen Listeneintrag und blähen die Vorschläge nicht auf
 - **Statistik** – wer kauft am meisten, Top-Artikel, letzte Einkäufe
 - **Benutzerverwaltung** – Admin-Backend zum Anlegen von Mitgliedern (Aktivierung per Mail-Link oder manuell weitergegebenem Link), Profilbilder, Artikeldatenbank pflegen
 - **PWA** – „Zum Startbildschirm hinzufügen“ ergibt eine App mit eigenem Icon, inklusive Offline-Hinweisseite
@@ -20,12 +23,12 @@ Eine selbst gehostete, gemeinsame Einkaufsliste für Familie, Haushalt oder WG �
 
 ## Voraussetzungen / Anforderungen an den Webspace
 
-Die App ist für klassisches Shared Hosting (z. B. all-inkl, Ionos, Strato, Netcup …) gebaut. Benötigt wird:
+Die App ist für klassisches Shared Hosting gebaut, wie es die gängigen Anbieter im deutschsprachigen Raum verkaufen. Benötigt wird:
 
 | Anforderung | Details |
 |---|---|
 | **Webserver** | Apache 2.4 mit aktivierter `.htaccess`-Unterstützung (Schutz von `config.php`, `inc/`, `sessions/`, `uploads/`) |
-| **PHP** | Version **8.1 oder neuer** |
+| **PHP** | Version **8.3 oder neuer** (getestet bis 8.5). 8.1 ist seit Ende 2025 End of Life, 8.2 erhält nur noch bis Ende 2026 Sicherheitsupdates – bei allen gängigen Hostern lässt sich die PHP-Version im Kundenmenü umstellen |
 | **PHP-Erweiterungen** | `pdo_mysql` (Datenbank), `gd` (Profilbilder), `mbstring` (UTF-8), `fileinfo` (Upload-Prüfung), `openssl` (TLS für Mailversand) – bei praktisch allen Hostern Standard |
 | **Datenbank** | MySQL ≥ 5.7 oder MariaDB ≥ 10.2, eine leere Datenbank mit Zugangsdaten (utf8mb4 wird von der App gesetzt) |
 | **HTTPS** | Zwingend empfohlen; ohne HTTPS ist keine PWA-Installation („Zum Startbildschirm hinzufügen“) möglich. Bei den meisten Hostern per Let's Encrypt kostenlos |
@@ -53,6 +56,8 @@ Die App ist für klassisches Shared Hosting (z. B. all-inkl, Ionos, Strato, Netc
 
 Neue Version einfach über die bestehenden Dateien hochladen – **ohne** `config.php` zu überschreiben (steht ohnehin in `.gitignore` und ist in Releases nicht enthalten). `install.php` startet bei vorhandener `config.php` nicht erneut.
 
+Beim Schritt von **1.0 auf 1.1 ändert sich das Datenbankschema nicht**: Artikeldatenbank, Benutzer, Historie und Statistik bleiben unverändert erhalten, es ist kein Migrationsschritt nötig. Was sich sonst ändert, steht im [Änderungsverlauf](CHANGELOG.md).
+
 ### Neuinstallation
 
 `config.php` löschen, Tabellen in der Datenbank leeren/löschen, `install.php` erneut hochladen und aufrufen.
@@ -60,10 +65,35 @@ Neue Version einfach über die bestehenden Dateien hochladen – **ohne** `confi
 ## Technik
 
 - **Backend:** PHP (PDO/MySQL, Sessions, CSRF-Schutz, Rate-Limiting beim Login, Security-Header inkl. CSP)
-- **Frontend:** Bootstrap 5 + Vanilla-JavaScript (kein Build-Schritt), JSON-API mit Versions-Abgleich für den Live-Sync
+- **Frontend:** Bootstrap **5.3.8** (mitgeliefert unter `assets/`, keine CDN-Einbindung – die Content-Security-Policy erlaubt ohnehin nur eigene Quellen) + Vanilla-JavaScript ohne Build-Schritt, JSON-API mit Versions-Abgleich für den Live-Sync
 - **Mail:** minimaler eigener SMTP-Client (STARTTLS + AUTH LOGIN), keine Abhängigkeiten
 - **Uploads:** Profilbilder werden serverseitig neu kodiert und auf 256×256 px beschnitten (entfernt Metadaten und eingebetteten Schadcode); der Upload-Ordner ist per `.htaccess` auf JPG-Auslieferung beschränkt und für Code-Ausführung gesperrt
 - **Sessions:** eigener Session-Ordner mit 30 Tagen Laufzeit (unabhängig von der Systembereinigung des Hosters)
+
+## Sicherheit
+
+Was die App selbst mitbringt:
+
+- Passwörter als `password_hash()`-Bcrypt, automatisches Rehashing beim Anmelden
+- CSRF-Token für jede zustandsändernde Aktion, `SameSite=Lax`-Session-Cookie mit `HttpOnly` und – über HTTPS – `Secure`
+- Anmelde-Bremse: getrennte Zähler je IP und je Benutzer-IP-Paar sowie eine wachsende Wartezeit, wenn ein einzelnes Konto auffällig oft falsch geraten wird. Ein fremder Benutzername lässt sich damit **nicht** mutwillig aussperren
+- Gleich lange Antwortzeit bei unbekanntem Benutzernamen, damit sich keine Kontenliste erraten lässt
+- Security-Header: CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Cache-Control: private, no-store`
+- Fehler landen ausschließlich im Server-Log: Datenbank-Benutzer, Hostnamen und Serverpfade erreichen nie den Browser
+- Alle Datenbankzugriffe sind parametrisiert; jede Ausgabe wird maskiert (`h()` serverseitig, `esc()` im JavaScript)
+- `.htaccess` sperrt `config.php`, `inc/`, `sessions/` sowie sämtliche Punkt-Pfade – ein versehentlich mit ausgerolltes `.git/` ist damit nicht abrufbar
+
+Was **du** auf deinem Webspace ergänzen solltest:
+
+- **HTTPS erzwingen und HSTS setzen.** Die App liefert bewusst keinen `Strict-Transport-Security`-Header aus, weil er für die gesamte Domain gilt und nicht nur für das Unterverzeichnis der App. Wenn deine Domain durchgängig über HTTPS läuft, gehört er in die Server- bzw. Domainkonfiguration.
+- **`install.php` nach der Installation löschen.** Bis zum Abschluss ist die Datei ohne Anmeldung erreichbar; sie löscht sich selbst, meldet aber, wenn das nicht klappt.
+- **Regelmäßige Datensicherung** der Datenbank und des Ordners `uploads/`.
+
+Bekannte, bewusst in Kauf genommene Einschränkungen:
+
+- Die CSP enthält `style-src 'unsafe-inline'`, weil Fortschrittsbalken und einige Layout-Details ihre Maße als `style`-Attribut mitbringen. Eine ausnutzbare XSS-Lücke ist nicht bekannt; der Verzicht darauf ist für eine künftige Version vorgesehen.
+- Alle angemeldeten Mitglieder sind gleichberechtigt: Wer Zugang hat, darf jeden Listeneintrag abhaken, ändern und löschen. Das ist für einen gemeinsamen Haushalt gewollt.
+- Ein Passwortwechsel beendet bestehende Sitzungen auf anderen Geräten nicht. Wer einen Zugang wirklich sperren will, deaktiviert ihn im Backend – das wirkt sofort bei jedem Aufruf.
 
 ## Lizenz
 

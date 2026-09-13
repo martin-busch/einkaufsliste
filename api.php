@@ -1,14 +1,27 @@
 <?php
 declare(strict_types=1);
-require __DIR__ . '/inc/bootstrap.php';
+require_once __DIR__ . '/inc/bootstrap.php';
 
 $user = current_user();
 if ($user === null) {
     json_out(['ok' => false, 'error' => 'auth'], 401);
 }
 
-$action = (string)($_GET['action'] ?? '');
+/**
+ * Holt einen skalaren Wert aus einem Eingabefeld. Arrays und Objekte gelten als
+ * leer – ohne diese Prüfung würde etwa `?action[]=x` oder `{"id":[1]}` einen
+ * Cast auf einen unsinnigen Wert erzwingen und dabei auf einen fremden Datensatz
+ * zeigen.
+ */
+function in_scalar(array $data, string $key): string
+{
+    $v = $data[$key] ?? null;
+    return is_scalar($v) ? (string)$v : '';
+}
+
+$action = in_scalar($_GET, 'action');
 $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
+$input  = [];
 
 if ($isPost) {
     if (!csrf_valid()) {
@@ -22,23 +35,80 @@ if ($isPost) {
 
 $db = db();
 
-/** Aktiver (nicht beendeter) Einkauf oder null. */
-function active_purchase(PDO $db): ?array
+/**
+ * Wie lange abgehakte Artikel unter der Liste stehen bleiben, wenn niemand
+ * aufräumt. Danach schließt die Einkaufsrunde von selbst ab, damit die Liste
+ * der abgehakten Artikel nicht unbegrenzt wächst.
+ */
+const ROUND_TIMEOUT = 12 * 3600;
+
+/**
+ * Schließt alle Runden, in denen seit ROUND_TIMEOUT nichts mehr abgehakt wurde,
+ * auf den Zeitpunkt des letzten Abhakens. Normalerweise ist höchstens eine Runde
+ * offen; die Schleife räumt auch den seltenen Fall auf, dass zwei Geräte im
+ * selben Moment die erste Runde eröffnet haben.
+ */
+function close_stale_rounds(PDO $db): void
 {
-    $st = $db->query(
-        'SELECT p.id, p.started_at, u.name AS started_by_name
-           FROM purchases p JOIN users u ON u.id = p.started_by
-          WHERE p.finished_at IS NULL ORDER BY p.id DESC LIMIT 1'
-    );
-    return $st->fetch() ?: null;
+    $rounds = $db->query(
+        'SELECT p.id,
+                COALESCE((SELECT MAX(li.checked_at) FROM list_items li WHERE li.purchase_id = p.id),
+                         p.started_at) AS last_activity
+           FROM purchases p
+          WHERE p.finished_at IS NULL'
+    )->fetchAll();
+
+    $limit = time() - ROUND_TIMEOUT;
+    foreach ($rounds as $r) {
+        $last = strtotime((string)$r['last_activity']);
+        if ($last !== false && $last < $limit) {
+            // Der IS-NULL-Vorbehalt macht parallele Aufrufe unschädlich.
+            $db->prepare('UPDATE purchases SET finished_at = ? WHERE id = ? AND finished_at IS NULL')
+               ->execute([(string)$r['last_activity'], (int)$r['id']]);
+        }
+    }
+}
+
+/**
+ * Runde, der neu abgehakte Artikel zugeschlagen werden – oder null, wenn keine läuft.
+ *
+ * Bewusst ohne FOR UPDATE: Ist keine Runde offen, gibt es gar keine Zeile zum
+ * Sperren; InnoDB nähme stattdessen einen Gap-Lock, den zwei Transaktionen
+ * gleichzeitig halten dürfen – die anschließenden INSERTs liefen dann in einen
+ * Deadlock statt in eine saubere Reihenfolge. Der übrige Code kommt mit zwei
+ * parallel eröffneten Runden zurecht (close_stale_rounds läuft über alle, die
+ * Abgehakt-Liste zeigt alle offenen, „Aufräumen“ schließt alle).
+ */
+function current_round_id(PDO $db): ?int
+{
+    $id = $db->query('SELECT id FROM purchases WHERE finished_at IS NULL ORDER BY id DESC LIMIT 1')->fetchColumn();
+    return $id === false ? null : (int)$id;
+}
+
+/**
+ * Positionen einer Runde lückenlos auf 1..n bringen.
+ *
+ * Nötig nach dem Zurückholen eines Artikels: Sonst bliebe eine Lücke, und der
+ * Artikel bekäme beim erneuten Abhaken MAX+1 – er rutschte also in der lernenden
+ * Sortierung dauerhaft nach hinten, ausgerechnet weil sich jemand vertippt hat.
+ */
+function renumber_round(PDO $db, int $roundId): void
+{
+    $st = $db->prepare('SELECT id FROM list_items WHERE purchase_id = ? AND check_pos IS NOT NULL ORDER BY check_pos, id');
+    $st->execute([$roundId]);
+    $ids = $st->fetchAll(PDO::FETCH_COLUMN);
+    $upd = $db->prepare('UPDATE list_items SET check_pos = ? WHERE id = ?');
+    foreach ($ids as $i => $itemId) {
+        $upd->execute([$i + 1, (int)$itemId]);
+    }
 }
 
 function state_payload(PDO $db): array
 {
-    $purchase = active_purchase($db);
+    close_stale_rounds($db);
 
     // Offene Artikel, sortiert nach typischer Einkaufsreihenfolge (Ø-Abhakposition
-    // über alle bisherigen Einkäufe), neue/unbekannte Artikel nach Eintragsdatum unten.
+    // über alle bisherigen Runden), neue/unbekannte Artikel nach Eintragsdatum unten.
     $open = $db->query(
         'SELECT li.id, a.name, li.details, ua.name AS added_by_name
            FROM list_items li
@@ -54,24 +124,20 @@ function state_payload(PDO $db): array
           ORDER BY COALESCE(r.avg_pos, 999999), li.added_at, li.id'
     )->fetchAll();
 
-    // Kürzlich abgehakte: alles aus dem laufenden Einkauf bzw. außerhalb eines
-    // Einkaufs abgehakte Artikel der letzten 8 Stunden.
-    $st = $db->prepare(
+    // Abgehakte Artikel der noch offenen Runde(n): stehen durchgestrichen unter
+    // der Liste, bis jemand aufräumt oder ROUND_TIMEOUT abläuft.
+    $done = $db->query(
         'SELECT li.id, a.name, li.details, uc.name AS checked_by_name
            FROM list_items li
            JOIN articles a ON a.id = li.article_id
            JOIN users uc ON uc.id = li.checked_by
-          WHERE li.checked_at IS NOT NULL
-            AND ( (? IS NOT NULL AND li.purchase_id = ?)
-               OR (li.purchase_id IS NULL AND li.checked_at > ?) )
+           JOIN purchases p ON p.id = li.purchase_id
+          WHERE li.checked_at IS NOT NULL AND p.finished_at IS NULL
           ORDER BY li.checked_at DESC, li.id DESC'
-    );
-    $pid = $purchase ? (int)$purchase['id'] : null;
-    $st->execute([$pid, $pid, date('Y-m-d H:i:s', time() - 8 * 3600)]);
-    $done = $st->fetchAll();
+    )->fetchAll();
 
-    $payload = ['ok' => true, 'purchase' => $purchase, 'open' => $open, 'done' => $done];
-    $payload['version'] = md5(json_encode($payload));
+    $payload = ['ok' => true, 'open' => $open, 'done' => $done];
+    $payload['version'] = md5((string)json_encode($payload));
     return $payload;
 }
 
@@ -81,12 +147,17 @@ switch ($action) {
         json_out(state_payload($db));
 
     case 'suggest':
-        $q = trim((string)($_GET['q'] ?? ''));
+        $q = trim(in_scalar($_GET, 'q'));
         $params = [];
         $where = '';
         if ($q !== '') {
-            $where = 'AND a.name LIKE ?';
-            $params[] = '%' . addcslashes(mb_substr($q, 0, 100), '%_\\') . '%';
+            // Fluchtzeichen ausdrücklich festlegen: Unter der SQL-Betriebsart
+            // NO_BACKSLASH_ESCAPES wäre der Backslash keins, und „%“ im
+            // Suchbegriff würde zum Platzhalter. Erst das Fluchtzeichen selbst
+            // verdoppeln, dann die Platzhalter maskieren.
+            $where = "AND a.name LIKE ? ESCAPE '!'";
+            $needle = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_substr($q, 0, 100));
+            $params[] = '%' . $needle . '%';
         }
         $st = $db->prepare(
             "SELECT a.name,
@@ -102,19 +173,33 @@ switch ($action) {
 
     case 'add':
         if (!$isPost) json_out(['ok' => false], 405);
-        $name = trim((string)($input['name'] ?? ''));
-        $details = trim((string)($input['details'] ?? ''));
+        $name = trim(in_scalar($input, 'name'));
+        $details = trim(in_scalar($input, 'details'));
         if ($name === '' || mb_strlen($name) > 100) {
             json_out(['ok' => false, 'error' => 'Bitte einen Artikelnamen mit max. 100 Zeichen angeben.'], 422);
         }
+        // In die Artikeldatenbank wandert ausschließlich der Name. Details hängen
+        // am einzelnen Listeneintrag und werden nie zu einem eigenen Artikel.
         $details = mb_substr($details, 0, 255);
 
         $st = $db->prepare('SELECT id FROM articles WHERE name = ?');
         $st->execute([$name]);
         $articleId = $st->fetchColumn();
         if ($articleId === false) {
-            $db->prepare('INSERT INTO articles (name, created_at) VALUES (?,?)')->execute([$name, now()]);
-            $articleId = (int)$db->lastInsertId();
+            try {
+                $db->prepare('INSERT INTO articles (name, created_at) VALUES (?,?)')->execute([$name, now()]);
+                $articleId = (int)$db->lastInsertId();
+            } catch (PDOException $e) {
+                // Zwei Geräte haben denselben neuen Artikel im selben Moment
+                // angelegt; articles.name ist UNIQUE. Dann gewinnt der zuerst
+                // eingefügte Datensatz und wir arbeiten mit dessen ID weiter.
+                $st->execute([$name]);
+                $articleId = $st->fetchColumn();
+                if ($articleId === false) {
+                    throw $e;
+                }
+                $articleId = (int)$articleId;
+            }
         } else {
             $articleId = (int)$articleId;
         }
@@ -136,7 +221,11 @@ switch ($action) {
 
     case 'check':
         if (!$isPost) json_out(['ok' => false], 405);
-        $id = (int)($input['id'] ?? 0);
+        $id = (int)in_scalar($input, 'id');
+        // Bewusst VOR der Transaktion: Sonst hielte das Abhaken die Sperren auf
+        // den abgelaufenen Runden bis zum Commit fest und koppelte zwei völlig
+        // unabhängige Vorgänge aneinander.
+        close_stale_rounds($db);
         $db->beginTransaction();
         try {
             $st = $db->prepare('SELECT id FROM list_items WHERE id = ? AND checked_at IS NULL FOR UPDATE');
@@ -145,61 +234,78 @@ switch ($action) {
                 $db->rollBack();
                 json_out(state_payload($db));
             }
-            $purchase = active_purchase($db);
-            $pid = null;
-            $pos = null;
-            if ($purchase !== null) {
-                $pid = (int)$purchase['id'];
-                $st = $db->prepare('SELECT COALESCE(MAX(check_pos), 0) FROM list_items WHERE purchase_id = ? FOR UPDATE');
-                $st->execute([$pid]);
-                $pos = (int)$st->fetchColumn() + 1;
+            // Das erste Abhaken eröffnet die Runde – ohne Zutun des Nutzers.
+            $roundId = current_round_id($db);
+            if ($roundId === null) {
+                $db->prepare('INSERT INTO purchases (started_by, started_at) VALUES (?,?)')
+                   ->execute([(int)$user['id'], now()]);
+                $roundId = (int)$db->lastInsertId();
             }
+            $st = $db->prepare('SELECT COALESCE(MAX(check_pos), 0) FROM list_items WHERE purchase_id = ? FOR UPDATE');
+            $st->execute([$roundId]);
+            $pos = (int)$st->fetchColumn() + 1;
+
             $db->prepare('UPDATE list_items SET checked_by = ?, checked_at = ?, purchase_id = ?, check_pos = ? WHERE id = ?')
-               ->execute([(int)$user['id'], now(), $pid, $pos, $id]);
+               ->execute([(int)$user['id'], now(), $roundId, $pos, $id]);
             $db->commit();
         } catch (Throwable $e) {
-            $db->rollBack();
+            // inTransaction() prüfen: Sonst wirft rollBack() seinerseits und
+            // verdeckt im Log die eigentliche Fehlerursache.
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
             throw $e;
         }
         json_out(state_payload($db));
 
     case 'uncheck':
         if (!$isPost) json_out(['ok' => false], 405);
-        $id = (int)($input['id'] ?? 0);
-        // Nur rückgängig machen, solange der zugehörige Einkauf nicht beendet ist.
+        $id = (int)in_scalar($input, 'id');
+        // Zurücklegen geht, solange die zugehörige Runde offen ist – also bis
+        // jemand aufräumt. Danach ist der Eintrag Historie.
         $st = $db->prepare(
-            'SELECT li.id FROM list_items li
-              LEFT JOIN purchases p ON p.id = li.purchase_id
-             WHERE li.id = ? AND li.checked_at IS NOT NULL
-               AND (li.purchase_id IS NULL OR p.finished_at IS NULL)'
+            'SELECT li.purchase_id FROM list_items li
+               JOIN purchases p ON p.id = li.purchase_id
+              WHERE li.id = ? AND li.checked_at IS NOT NULL AND p.finished_at IS NULL'
         );
         $st->execute([$id]);
-        if ($st->fetchColumn() !== false) {
+        $roundId = $st->fetchColumn();
+        if ($roundId !== false) {
+            $roundId = (int)$roundId;
             $db->prepare('UPDATE list_items SET checked_by = NULL, checked_at = NULL, purchase_id = NULL, check_pos = NULL WHERE id = ?')
                ->execute([$id]);
+            renumber_round($db, $roundId);
+            // War das der letzte Artikel der Runde, hat es diese Runde nie
+            // gegeben. Sonst bliebe sie unschließbar offen (ohne abgehakte
+            // Artikel gibt es keinen Aufräumen-Knopf) und zählte nach zwölf
+            // Stunden als Einkauf ohne einen einzigen gekauften Artikel.
+            $db->prepare(
+                'DELETE FROM purchases
+                  WHERE id = ? AND finished_at IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM list_items li WHERE li.purchase_id = ?)'
+            )->execute([$roundId, $roundId]);
         }
         json_out(state_payload($db));
 
     case 'delete':
         if (!$isPost) json_out(['ok' => false], 405);
-        $id = (int)($input['id'] ?? 0);
+        $id = (int)in_scalar($input, 'id');
         $db->prepare('DELETE FROM list_items WHERE id = ? AND checked_at IS NULL')->execute([$id]);
         json_out(state_payload($db));
 
-    case 'start_purchase':
+    case 'clear_done':
         if (!$isPost) json_out(['ok' => false], 405);
-        if (active_purchase($db) === null) {
-            $db->prepare('INSERT INTO purchases (started_by, started_at) VALUES (?,?)')
-               ->execute([(int)$user['id'], now()]);
-        }
-        json_out(state_payload($db));
-
-    case 'finish_purchase':
-        if (!$isPost) json_out(['ok' => false], 405);
-        $purchase = active_purchase($db);
-        if ($purchase !== null) {
-            $db->prepare('UPDATE purchases SET finished_by = ?, finished_at = ? WHERE id = ?')
-               ->execute([(int)$user['id'], now(), (int)$purchase['id']]);
+        // Schließt jede offene Runde ab: Die abgehakten Artikel verschwinden von
+        // der Liste, bleiben aber als Historie für Statistik und Sortierung.
+        // Erst die IDs lesen, dann gezielt über den Primärschlüssel schreiben –
+        // ein UPDATE über „finished_at IS NULL“ müsste die Tabelle scannen und
+        // dabei jede Zeile sperren.
+        $openIds = $db->query('SELECT id FROM purchases WHERE finished_at IS NULL')->fetchAll(PDO::FETCH_COLUMN);
+        if ($openIds) {
+            $upd = $db->prepare('UPDATE purchases SET finished_by = ?, finished_at = ? WHERE id = ? AND finished_at IS NULL');
+            foreach ($openIds as $rid) {
+                $upd->execute([(int)$user['id'], now(), (int)$rid]);
+            }
         }
         json_out(state_payload($db));
 

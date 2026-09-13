@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-require __DIR__ . '/inc/bootstrap.php';
-require __DIR__ . '/inc/layout.php';
-require __DIR__ . '/inc/mailer.php';
+require_once __DIR__ . '/inc/bootstrap.php';
+require_once __DIR__ . '/inc/layout.php';
+require_once __DIR__ . '/inc/mailer.php';
 
 $admin = require_admin();
 $db = db();
@@ -20,6 +20,15 @@ function store_user_image(array $file): ?string
     if ($finfo->file($file['tmp_name']) !== 'image/jpeg') {
         throw new RuntimeException('Bitte ein Bild im JPG-Format hochladen.');
     }
+    // Vor dem Dekodieren die Maße prüfen: Ein wenige Kilobyte großes JPG kann
+    // 30.000 × 30.000 Pixel beanspruchen und damit den PHP-Prozess umbringen.
+    $size = @getimagesize($file['tmp_name']);
+    if ($size === false) {
+        throw new RuntimeException('Das Bild konnte nicht gelesen werden.');
+    }
+    if ((int)$size[0] * (int)$size[1] > 50_000_000) {
+        throw new RuntimeException('Das Bild hat zu viele Bildpunkte (max. 50 Megapixel).');
+    }
     $img = @imagecreatefromjpeg($file['tmp_name']);
     if ($img === false) {
         throw new RuntimeException('Das Bild konnte nicht gelesen werden.');
@@ -30,11 +39,14 @@ function store_user_image(array $file): ?string
     $dst = imagecreatetruecolor(256, 256);
     imagecopyresampled($dst, $img, 0, 0, intdiv($w - $side, 2), intdiv($h - $side, 2), 256, 256, $side, $side);
     $name = 'u_' . bin2hex(random_bytes(12)) . '.jpg';
-    if (!imagejpeg($dst, APP_ROOT . '/uploads/' . $name, 85)) {
+    $written = imagejpeg($dst, APP_ROOT . '/uploads/' . $name, 85);
+    // Kein imagedestroy(): Seit PHP 8.0 sind GD-Bilder Objekte und werden von
+    // selbst freigegeben; seit PHP 8.5 ist die Funktion deprecated und würde bei
+    // jedem Upload eine Meldung erzeugen. unset() gibt den Speicher sofort frei.
+    unset($img, $dst);
+    if (!$written) {
         throw new RuntimeException('Das Bild konnte nicht gespeichert werden.');
     }
-    imagedestroy($img);
-    imagedestroy($dst);
     return $name;
 }
 
@@ -80,11 +92,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         } elseif ($do === 'reset') {
             $uid = (int)($_POST['user_id'] ?? 0);
-            $st = $db->prepare('SELECT id, username, name, email FROM users WHERE id = ?');
+            $st = $db->prepare('SELECT id, username, name, email, active, pass_hash FROM users WHERE id = ?');
             $st->execute([$uid]);
             $u = $st->fetch();
             if (!$u) {
                 throw new RuntimeException('Benutzer nicht gefunden.');
+            }
+            // Ein Link für einen gesperrten Zugang würde beim Einlösen abgelehnt
+            // (set-password.php reaktiviert bewusst niemanden). Dann lieber hier
+            // klar sagen, statt eine Mail zu schicken, die ins Leere läuft.
+            if ((int)$u['active'] !== 1 && $u['pass_hash'] !== null) {
+                throw new RuntimeException("Der Zugang von „{$u['name']}“ ist deaktiviert. "
+                    . 'Bitte zuerst aktivieren, dann den Passwort-Link senden.');
             }
             $token = create_password_token((int)$u['id']);
             if (send_password_mail($u, $token, true)) {
@@ -116,6 +135,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Du kannst dich nicht selbst deaktivieren.');
             }
             $db->prepare('UPDATE users SET active = 1 - active WHERE id = ? AND is_admin = 0')->execute([$uid]);
+            // Offene Passwort-Links nur entwerten, wenn der Zugang danach
+            // wirklich gesperrt ist. Beim Aktivieren eines frisch angelegten
+            // Benutzers würde das sonst genau den Link kaputt machen, den er
+            // gerade per Mail bekommen hat.
+            $st = $db->prepare('SELECT active FROM users WHERE id = ?');
+            $st->execute([$uid]);
+            if ((int)$st->fetchColumn() === 0) {
+                $db->prepare('DELETE FROM password_tokens WHERE user_id = ?')->execute([$uid]);
+            }
             flash_set('success', 'Status geändert.');
         } elseif ($do === 'art_rename') {
             $aid = (int)($_POST['article_id'] ?? 0);
@@ -139,15 +167,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->prepare('DELETE FROM articles WHERE id = ?')->execute([$aid]);
             flash_set('success', 'Artikel samt zugehöriger Listeneinträge und Historie gelöscht.');
         } elseif ($do === 'reset_purchases') {
+            // In einer Transaktion, damit ein Fremdschlüsselfehler nicht auf
+            // halbem Weg einen widersprüchlichen Zustand hinterlässt.
+            $db->beginTransaction();
             $db->exec('DELETE FROM list_items WHERE checked_at IS NOT NULL');
             $db->exec('DELETE FROM purchases');
+            $db->commit();
             flash_set('success', 'Einkäufe und Statistik wurden zurückgesetzt. Artikel und offene Liste bleiben erhalten.');
         } elseif ($do === 'reset_all') {
+            $db->beginTransaction();
             $db->exec('DELETE FROM list_items');
             $db->exec('DELETE FROM purchases');
             $db->exec('DELETE FROM articles');
+            $db->commit();
             flash_set('success', 'App zurückgesetzt: alle Artikel, Listeneinträge und Einkäufe wurden gelöscht.');
         }
+    } catch (PDOException $e) {
+        // PDOException erbt von RuntimeException – sie muss deshalb VOR dem
+        // nächsten catch stehen, sonst landet der rohe SQL-Fehlertext samt
+        // Tabellen- und Spaltennamen in der Oberfläche.
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        error_log('Einkaufsliste Backend: ' . $e->getMessage());
+        $msg = 'Die Aktion ist fehlgeschlagen. Bitte die Seite neu laden und es noch einmal versuchen.';
+        if ($isAjax) {
+            json_out(['ok' => false, 'error' => $msg], 500);
+        }
+        flash_set('danger', $msg);
     } catch (RuntimeException $e) {
         if ($isAjax) {
             json_out(['ok' => false, 'error' => $e->getMessage()], 422);
@@ -345,4 +392,8 @@ page_header('Backend', 'admin');
         </div>
     </div>
 </div>
+
+<p class="text-center small text-muted mt-4 mb-0">
+    Einkaufsliste Version <?= h(APP_VERSION) ?> · PHP <?= h(PHP_VERSION) ?>
+</p>
 <?php page_footer(); ?>

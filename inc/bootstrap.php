@@ -1,10 +1,48 @@
 <?php
 declare(strict_types=1);
 
+/** Version der App – wird im Backend angezeigt und versioniert den PWA-Cache. */
+const APP_VERSION = '1.1';
+
 date_default_timezone_set('Europe/Berlin');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
+
+/* ---------- Fehlerbehandlung ---------- */
+
+// Nichts vom Innenleben nach außen: In PDO-Fehlermeldungen stecken Datenbank-
+// Benutzer, Hostnamen und Serverpfade. Fehler werden deshalb ausschließlich ins
+// Server-Log geschrieben. Das verhindert außerdem, dass eine Notice oder
+// Deprecation-Meldung vor dem ersten header()-Aufruf ausgegeben wird und damit
+// Weiterleitungen und JSON-Antworten zerstört.
+error_reporting(E_ALL);
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+
+/** Erwartet der aktuelle Aufruf eine JSON-Antwort? (nur api.php) */
+function wants_json(): bool
+{
+    return str_ends_with((string)($_SERVER['SCRIPT_NAME'] ?? ''), 'api.php');
+}
+
+set_exception_handler(static function (Throwable $e): void {
+    error_log('Einkaufsliste: unbehandelter Fehler ' . get_class($e) . ' – ' . $e->getMessage()
+        . ' in ' . $e->getFile() . ':' . $e->getLine());
+    if (headers_sent()) {
+        return;
+    }
+    http_response_code(500);
+    if (wants_json()) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'error' => 'Serverfehler. Bitte gleich noch einmal versuchen.']);
+        return;
+    }
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!doctype html><meta charset="utf-8"><title>Fehler</title>'
+       . '<p style="font-family:sans-serif;max-width:40em;margin:3em auto">Es ist ein unerwarteter Fehler '
+       . 'aufgetreten. Bitte versuche es gleich noch einmal.</p>';
+});
 
 // Noch nicht installiert? Dann zum Installations-Assistenten weiterleiten.
 if (!is_file(APP_ROOT . '/config.php')) {
@@ -36,11 +74,33 @@ function send_security_headers(): void
     header('X-Frame-Options: DENY');
     header('Referrer-Policy: same-origin');
     header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+    header('Cross-Origin-Opener-Policy: same-origin');
+    header('Cross-Origin-Resource-Policy: same-origin');
+    header('X-Permitted-Cross-Domain-Policies: none');
+    // Angemeldete Seiten enthalten die Liste und Namen der Mitglieder – die
+    // gehören weder in den Browser-Cache noch in einen Proxy.
+    header('Cache-Control: private, no-store');
     header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-        . "script-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+        . "script-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; "
+        . "object-src 'none'");
 }
 
 /* ---------- Session ---------- */
+
+/**
+ * Läuft der Aufruf über HTTPS? Berücksichtigt auch Hoster, die TLS vor dem
+ * PHP-Prozess terminieren (Reverse Proxy).
+ *
+ * SERVER_PORT wird bewusst NICHT herangezogen: Manche Setups melden dort 443,
+ * obwohl der Browser über http:// spricht. Das Secure-Flag am Session-Cookie
+ * wäre dann gesetzt, der Browser verwürfe das Cookie, und die Anmeldung liefe
+ * in eine Endlosschleife – eine reine HTTP-Installation wäre unbenutzbar.
+ */
+function is_https(): bool
+{
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+}
 
 function start_session(): void
 {
@@ -68,7 +128,7 @@ function start_session(): void
         // HTTPS wird dringend empfohlen (PWA funktioniert nur damit); das
         // Secure-Flag folgt der tatsächlichen Verbindung, damit lokale
         // Testumgebungen ohne TLS nicht stillschweigend scheitern.
-        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'secure'   => is_https(),
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
@@ -189,6 +249,9 @@ function create_password_token(int $userId): string
 {
     $raw = bin2hex(random_bytes(32));
     $db  = db();
+    // Beim Anlegen gleich aufräumen: abgelaufene und eingelöste Token anderer
+    // Benutzer sammeln sich sonst für immer in der Tabelle an.
+    $db->prepare('DELETE FROM password_tokens WHERE expires_at < ? OR used_at IS NOT NULL')->execute([now()]);
     $db->prepare('DELETE FROM password_tokens WHERE user_id = ?')->execute([$userId]);
     $db->prepare('INSERT INTO password_tokens (user_id, token_hash, expires_at, created_at) VALUES (?,?,?,?)')
        ->execute([$userId, hash('sha256', $raw), date('Y-m-d H:i:s', time() + 48 * 3600), now()]);

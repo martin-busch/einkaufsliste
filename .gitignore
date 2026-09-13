@@ -6,3 +6,32 @@
 !/uploads/.htaccess
 /sessions/*
 !/sessions/.htaccess
+
+# Zugangsdaten und lokale Werkzeug-Konfiguration
+.secrets/
+.env
+.env.*
+*.pem
+*.key
+deploy.ini
+.claude/
+
+# Editoren und Entwicklungsumgebungen
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+nbproject/
+
+# Betriebssystem-Beiwerk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Sicherungs- und Protokolldateien
+*.bak
+*.orig
+*.rej
+*.swp
+*~
+*.log

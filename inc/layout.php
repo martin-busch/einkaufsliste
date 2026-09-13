@@ -1,6 +1,19 @@
 <?php
 declare(strict_types=1);
 
+/**
+ * Adresse eines eigenen Assets samt Versionskennung.
+ *
+ * Der Service Worker liefert alles unter /assets/ aus dem Cache aus. Ohne neue
+ * Adresse bekäme ein bereits installiertes Gerät nach einem Update die alte
+ * app.js zum neuen HTML – und die stolperte über Elemente, die es dort nicht
+ * mehr gibt. Die Kennung muss mit der Liste in sw.js übereinstimmen.
+ */
+function asset(string $file): string
+{
+    return 'assets/' . $file . '?v=' . rawurlencode(APP_VERSION);
+}
+
 function page_header(string $title, string $active = '', bool $withNav = true): void
 {
     $u = current_user();
@@ -10,8 +23,8 @@ function page_header(string $title, string $active = '', bool $withNav = true): 
     echo '<meta name="csrf" content="' . h(csrf_token()) . '">';
     echo '<meta name="theme-color" content="#16479e">';
     echo '<title>' . h($title) . ' – ' . $appName . '</title>';
-    echo '<link rel="stylesheet" href="assets/bootstrap.min.css">';
-    echo '<link rel="stylesheet" href="assets/app.css">';
+    echo '<link rel="stylesheet" href="' . asset('bootstrap.min.css') . '">';
+    echo '<link rel="stylesheet" href="' . asset('app.css') . '">';
     echo '<link rel="icon" type="image/png" href="assets/icon-192.png">';
     echo '<link rel="apple-touch-icon" href="assets/icon-192.png">';
     echo '<link rel="manifest" href="manifest.webmanifest">';
@@ -45,7 +58,7 @@ function page_header(string $title, string $active = '', bool $withNav = true): 
 function page_footer(): void
 {
     echo '</main>';
-    echo '<script src="assets/bootstrap.bundle.min.js"></script>';
-    echo '<script src="assets/app.js"></script>';
+    echo '<script src="' . asset('bootstrap.bundle.min.js') . '"></script>';
+    echo '<script src="' . asset('app.js') . '"></script>';
     echo '</body></html>';
 }

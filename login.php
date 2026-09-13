@@ -1,12 +1,25 @@
 <?php
 declare(strict_types=1);
-require __DIR__ . '/inc/bootstrap.php';
-require __DIR__ . '/inc/layout.php';
+require_once __DIR__ . '/inc/bootstrap.php';
+require_once __DIR__ . '/inc/layout.php';
 
 if (current_user() !== null) {
     header('Location: index.php');
     exit;
 }
+
+/**
+ * Vergleichs-Hash für Anmeldeversuche mit unbekanntem Benutzernamen: Ohne ihn
+ * käme die Antwort messbar früher zurück als bei einem echten Konto und verriete
+ * damit, welche Konten es gibt. Das Ergebnis wird verworfen, der zugehörige
+ * Klartext ist bedeutungslos – wichtig ist allein die Rechenzeit.
+ *
+ * Der Kostenfaktor muss deshalb dem von PASSWORD_DEFAULT entsprechen. Seit
+ * PHP 8.4 vergibt bcrypt standardmäßig 12 statt 10; da login.php außerdem jedes
+ * Passwort beim Anmelden per password_needs_rehash() nachzieht, laufen echte
+ * Konten dort. Bei einem künftigen PHP-Sprung diesen Wert mitziehen.
+ */
+const DUMMY_HASH = '$2y$12$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
 
 $error = null;
 
@@ -21,27 +34,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
     $db = db();
 
-    // Aufräumen + Rate-Limit: max. 8 Fehlversuche pro Benutzername/IP in 15 Minuten
-    $db->prepare('DELETE FROM login_attempts WHERE attempted_at < ?')->execute([date('Y-m-d H:i:s', time() - 86400)]);
-    $st = $db->prepare('SELECT COUNT(*) FROM login_attempts WHERE success = 0 AND attempted_at > ? AND (username = ? OR ip = ?)');
-    $st->execute([date('Y-m-d H:i:s', time() - 900), $username, $ip]);
-    $failures = (int)$st->fetchColumn();
+    // Protokolliert wird der auf die Spaltenbreite gekürzte Wert – die Abfragen
+    // müssen denselben Ausschnitt benutzen, sonst greift das Limit bei langen
+    // Mailadressen (users.email ist VARCHAR(190)) überhaupt nicht.
+    $userKey = mb_substr($username, 0, 50);
+    $since   = date('Y-m-d H:i:s', time() - 900);
 
-    if ($failures >= 8) {
+    $db->prepare('DELETE FROM login_attempts WHERE attempted_at < ?')->execute([date('Y-m-d H:i:s', time() - 86400)]);
+
+    // Zwei getrennte Zähler statt einer ODER-Verknüpfung:
+    //  * Die IP-Sperre greift erst spät, weil sich der ganze Haushalt hinter dem
+    //    Router eine öffentliche IP teilt – ein Vertipper darf nicht alle aussperren.
+    //  * Auf den bloßen Benutzernamen wird NICHT gesperrt. Sonst könnte jeder ein
+    //    fremdes Konto mutwillig dauerhaft aussperren, indem er achtmal rät.
+    $st = $db->prepare('SELECT COUNT(*) FROM login_attempts WHERE success = 0 AND attempted_at > ? AND ip = ?');
+    $st->execute([$since, $ip]);
+    $ipFailures = (int)$st->fetchColumn();
+
+    $st = $db->prepare('SELECT COUNT(*) FROM login_attempts WHERE success = 0 AND attempted_at > ? AND username = ? AND ip = ?');
+    $st->execute([$since, $userKey, $ip]);
+    $pairFailures = (int)$st->fetchColumn();
+
+    if ($ipFailures >= 25 || $pairFailures >= 8) {
         $error = 'Zu viele Fehlversuche. Bitte warte 15 Minuten und versuche es erneut.';
     } elseif ($username === '' || $password === '') {
         $error = 'Bitte Benutzername und Passwort eingeben.';
     } else {
+        // Statt einer Sperre bremst ein wachsender Wartezeit-Aufschlag verteiltes
+        // Raten auf ein einzelnes Konto aus, ohne dessen Besitzer auszusperren.
+        $st = $db->prepare('SELECT COUNT(*) FROM login_attempts WHERE success = 0 AND attempted_at > ? AND username = ?');
+        $st->execute([$since, $userKey]);
+        usleep(min((int)$st->fetchColumn(), 10) * 200000);
+
         $st = $db->prepare('SELECT * FROM users WHERE username = ? OR email = ?');
         $st->execute([$username, $username]);
         $user = $st->fetch();
-        $ok = $user && (int)$user['active'] === 1 && $user['pass_hash'] !== null
-            && password_verify($password, $user['pass_hash']);
+
+        if ($user && $user['pass_hash'] !== null) {
+            // Erst rechnen, dann bewerten: Stünde die active-Prüfung vorn, wäre
+            // die Antwort bei deaktivierten Konten um die volle bcrypt-Rechenzeit
+            // schneller – und genau daran ließen sie sich erkennen.
+            $pwOk = password_verify($password, $user['pass_hash']);
+            $ok = $pwOk && (int)$user['active'] === 1;
+        } else {
+            // Ohne Treffer trotzdem einmal prüfen: Sonst verrät die Antwortzeit,
+            // welche Benutzernamen es gibt. Das Ergebnis wird verworfen.
+            password_verify($password, DUMMY_HASH);
+            $ok = false;
+        }
 
         $db->prepare('INSERT INTO login_attempts (username, ip, success, attempted_at) VALUES (?,?,?,?)')
-           ->execute([mb_substr($username, 0, 50), $ip, $ok ? 1 : 0, now()]);
+           ->execute([$userKey, $ip, $ok ? 1 : 0, now()]);
 
         if ($ok) {
+            // Geglückte Anmeldung räumt die eigenen Fehlversuche weg, damit ein
+            // vergessenes Passwort nicht 15 Minuten nachhallt.
+            $db->prepare('DELETE FROM login_attempts WHERE success = 0 AND (username = ? OR ip = ?)')
+               ->execute([$userKey, $ip]);
             if (password_needs_rehash($user['pass_hash'], PASSWORD_DEFAULT)) {
                 $db->prepare('UPDATE users SET pass_hash = ? WHERE id = ?')
                    ->execute([password_hash($password, PASSWORD_DEFAULT), (int)$user['id']]);

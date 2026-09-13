@@ -1,4 +1,4 @@
-/* Familien-Einkaufsliste – eigene Styles (mobile-first) */
+/* Einkaufsliste – eigene Styles (mobile-first) */
 
 /* Farbthema: dunkles, kräftiges Blau als Akzent, Pantone "Cloud Dancer" als Hintergrund.
    Bootstrap nutzt intern die "success"-Variablen, daher werden diese hier umgefärbt. */
@@ -84,7 +84,29 @@
 }
 .chip:active { background: var(--bs-success-bg-subtle); border-color: var(--bs-success); }
 
-.shopping-active { border-width: 2px; }
+/* Optionales Detailfeld direkt unter dem Artikelnamen – dezent, aber immer da,
+   damit Artikel und Details in einem Rutsch eingegeben werden können. */
+.add-details {
+    background: var(--bs-tertiary-bg);
+    border-style: dashed;
+}
+.add-details:focus { background: var(--bs-body-bg); border-style: solid; }
+
+/* Kopfzeile über den abgehakten Artikeln: Überschrift links, Aufräumen rechts */
+.done-head {
+    display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+}
+
+/* Hinweis bei Verbindungsproblemen – unaufdringlich, aber sichtbar */
+.net-hint {
+    background: var(--bs-warning-bg-subtle);
+    border: 1px solid var(--bs-warning-border-subtle);
+    color: var(--bs-warning-text-emphasis);
+    border-radius: .5rem;
+    padding: .4rem .7rem;
+    font-size: .85rem;
+    margin-bottom: .75rem;
+}
 
 /* Statistik */
 .stat-avatar {

@@ -7,7 +7,13 @@ AddDefaultCharset utf-8
     Require all denied
 </Files>
 
-# Versteckte Dateien (.htaccess, .git, ...) sperren
+# Versteckte Dateien (.htaccess, .env, ...) sperren
 <FilesMatch "^\.">
     Require all denied
 </FilesMatch>
+
+# <FilesMatch> greift nur auf Dateinamen, nicht auf Verzeichnisse: Wer die App
+# per "git clone" ausrollt, würde sonst /.git/config und damit die komplette
+# Historie ausliefern. Diese Regel sperrt jeden Pfad mit einem Punkt-Segment,
+# lässt aber /.well-known/ (ACME, Let's Encrypt) durch.
+RedirectMatch 404 (?i)/\.(?!well-known(/|$))

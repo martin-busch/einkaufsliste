@@ -13,7 +13,13 @@ declare(strict_types=1);
  * nicht klappt).
  */
 
-const MIN_PHP = '8.1.0';
+// install.php läuft bewusst ohne inc/bootstrap.php – die Version steht daher hier
+// noch einmal separat und muss bei einem Release mitgezogen werden.
+const APP_VERSION = '1.1';
+// PHP 8.1 ist seit dem 31.12.2025 End of Life, 8.2 erhält nur noch bis Ende 2026
+// Sicherheitsupdates. 8.3 ist die älteste Version, die noch gepflegt wird – und
+// bei allen gängigen Hostern ohne Aufpreis wählbar.
+const MIN_PHP = '8.3.0';
 
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
@@ -288,7 +294,7 @@ header('Content-Type: text/html; charset=utf-8');
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Einkaufsliste – Installation</title>
+    <title>Einkaufsliste <?= h(APP_VERSION) ?> – Installation</title>
     <link rel="stylesheet" href="assets/bootstrap.min.css">
     <link rel="stylesheet" href="assets/app.css">
 </head>
@@ -296,7 +302,7 @@ header('Content-Type: text/html; charset=utf-8');
 <main class="container-md px-2 px-sm-3 py-4" style="max-width:760px">
     <div class="text-center mb-4">
         <img src="assets/icon-192.png" alt="" width="72" height="72" class="rounded-4 shadow-sm">
-        <h1 class="h3 mt-3 mb-0">Einkaufsliste installieren</h1>
+        <h1 class="h3 mt-3 mb-0">Einkaufsliste <?= h(APP_VERSION) ?> installieren</h1>
         <p class="text-muted">Ein Formular, dann ist alles eingerichtet.</p>
     </div>
 

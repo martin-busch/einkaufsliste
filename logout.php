@@ -1,10 +1,13 @@
 <?php
 declare(strict_types=1);
-require __DIR__ . '/inc/bootstrap.php';
+require_once __DIR__ . '/inc/bootstrap.php';
 
-// Bei ungültigem/abgelaufenem Token nicht hart abbrechen, sondern nur umleiten –
-// die Session ist in dem Fall ohnehin nicht mehr die des Formulars.
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_valid()) {
+// Abgemeldet wird bei jedem POST – auch ohne gültiges CSRF-Token. Ein veraltetes
+// Token (Seite lag lange offen) darf nicht dazu führen, dass die Abmeldung
+// stillschweigend ausbleibt und jemand angemeldet zurückbleibt, obwohl er auf
+// „Abmelden“ getippt hat. Der Preis ist gering: Fremde Seiten könnten die
+// Abmeldung auslösen – lästig, aber ohne Zugriff auf Daten.
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $_SESSION = [];
     if (ini_get('session.use_cookies')) {
         $p = session_get_cookie_params();
