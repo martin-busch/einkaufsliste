@@ -253,7 +253,7 @@ page_header('Backend', 'admin');
 <div class="card shadow-sm">
     <div class="card-header bg-body">Benutzer</div>
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover align-middle mb-0 table-stack">
             <thead><tr><th></th><th>Name</th><th class="d-none d-md-table-cell">Mail</th><th>Status</th><th class="text-end">Aktionen</th></tr></thead>
             <tbody>
             <?php foreach ($users as $u): ?>
@@ -269,7 +269,7 @@ page_header('Backend', 'admin');
                         <div class="fw-semibold"><?= h($u['name']) ?> <?php if ($u['is_admin']): ?><span class="badge text-bg-success">Admin</span><?php endif; ?></div>
                         <div class="small text-muted"><?= h($u['username']) ?></div>
                     </td>
-                    <td class="d-none d-md-table-cell small text-break"><?= h($u['email']) ?></td>
+                    <td class="d-none d-md-table-cell small text-break cell-mail"><?= h($u['email']) ?></td>
                     <td>
                         <?php if ($u['active']): ?>
                             <span class="badge text-bg-success">aktiv</span>
@@ -279,7 +279,7 @@ page_header('Backend', 'admin');
                             <span class="badge text-bg-secondary">deaktiviert</span>
                         <?php endif; ?>
                     </td>
-                    <td class="pe-3">
+                    <td class="pe-3 cell-actions cell-full">
                         <?php /* Feste Spaltenbreite statt nebeneinander laufender Formulare: Das
                                  native Dateifeld bringt eine eigene Mindestbreite mit und ließ die
                                  Tabelle sonst waagerecht aus dem Container laufen. */ ?>
@@ -335,12 +335,12 @@ page_header('Backend', 'admin');
             <div class="card-body text-muted">Noch keine Artikel vorhanden.</div>
         <?php else: ?>
         <div class="table-responsive">
-            <table class="table table-sm table-hover align-middle mb-0">
+            <table class="table table-sm table-hover align-middle mb-0 table-stack">
                 <thead><tr><th class="ps-3">Artikel</th><th class="text-center">gekauft</th><th class="text-end pe-3">Aktion</th></tr></thead>
                 <tbody>
                 <?php foreach ($articles as $a): ?>
                     <tr>
-                        <td class="ps-3">
+                        <td class="ps-3 cell-full">
                             <form method="post" action="admin.php" class="d-flex align-items-center gap-1" data-ajax>
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="do" value="art_rename">
@@ -353,7 +353,7 @@ page_header('Backend', 'admin');
                         <td class="text-center small text-muted text-nowrap">
                             <?= (int)$a['bought'] ?>×<?php if ((int)$a['open_now'] > 0): ?> <span class="badge text-bg-success">auf der Liste</span><?php endif; ?>
                         </td>
-                        <td class="text-end pe-3">
+                        <td class="text-end pe-3 cell-push">
                             <form method="post" action="admin.php" class="d-inline"
                                   data-confirm="Artikel „<?= h($a['name']) ?>“ wirklich löschen? Auch seine Einkaufs-Historie (<?= (int)$a['bought'] ?>×) wird entfernt.">
                                 <?= csrf_field() ?>

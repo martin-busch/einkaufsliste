@@ -151,6 +151,38 @@ a.list-tab.archived { opacity: .65; font-style: italic; }
     width: 28px; height: 28px; border-radius: 50%; object-fit: cover;
 }
 
+/* Backend-Tabellen auf schmalen Schirmen: Statt die Tabelle seitlich scrollen
+   zu lassen, bricht jede Zeile zu einer Karte um. Die Kopfzeile entfällt –
+   Avatar, Name, Status und Aktionen erklären sich aus dem Zusammenhang. */
+@media (max-width: 575.98px) {
+    .table-stack thead { display: none; }
+    .table-stack,
+    .table-stack > tbody { display: block; width: 100%; }
+    .table-stack > tbody > tr {
+        display: flex; flex-wrap: wrap; align-items: center;
+        gap: .4rem .6rem; padding: .75rem;
+    }
+    .table-stack > tbody > tr + tr { border-top: 1px solid var(--bs-border-color); }
+    .table-stack > tbody > tr > td {
+        display: block; width: auto; border: 0; padding: 0;
+    }
+    /* Nimmt eine eigene Zeile innerhalb der Karte ein. */
+    .table-stack .cell-full { flex: 1 0 100%; }
+    /* Schiebt den Inhalt an den rechten Rand der Karte. */
+    .table-stack .cell-push { margin-left: auto; }
+    /* Die Mailadresse ist in der Tabellenansicht ausgeblendet; in der Karte ist
+       Platz dafür, deshalb hier wieder sichtbar. */
+    .table-stack .cell-mail { display: block !important; flex: 1 0 100%; }
+    /* Die Aktionen haben in der Tabelle eine feste Spaltenbreite – in der Karte
+       dürfen sie die volle Breite nutzen. */
+    .table-stack .cell-actions > div { width: 100% !important; margin-left: 0 !important; }
+    /* Reihenfolge in der Karte: Avatar, Name und Status in der Kopfzeile,
+       darunter die Mailadresse, ganz unten die Aktionen. Ohne das schöbe die
+       Mailadresse den Status in eine eigene Zeile. */
+    .table-stack .cell-mail { order: 1; }
+    .table-stack .cell-actions { order: 2; }
+}
+
 @media (max-width: 575.98px) {
     .add-card { top: 56px; }
     /* Navigation kompakt halten, damit Links + Avatar sicher in 360-390px passen */

@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen an der Einkaufsliste. Das Format orientiert sich 
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionierung an
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.2.1] – 2026-12-17
+
+### Geändert
+
+- **Backend-Tabellen brechen auf dem Handy zu Karten um.** Benutzer- und
+  Artikelverwaltung mussten auf schmalen Schirmen seitlich gescrollt werden, weil
+  Bootstraps `.table-responsive` die Tabelle unverändert ließ und nur einen
+  Scrollbalken darunter legte. Unterhalb von 576 px steht jetzt jede Zeile als
+  eigene Karte: Avatar, Name und Status nebeneinander, darunter die Mailadresse
+  – die in der Tabellenansicht aus Platzgründen ausgeblendet ist – und die
+  Aktionen über die volle Breite. Die Tabellenansicht auf größeren Schirmen
+  bleibt unverändert.
+
+Am Datenbankschema ändert sich nichts; ein Update von 1.2 ist ein reiner
+Datei-Upload.
+
 ## [1.2] – 2026-12-17
 
 ### Neu
@@ -197,6 +213,7 @@ Artikeldatenbank, Benutzer, Historie und Statistik bleiben vollständig erhalten
   (PHP + MySQL/MariaDB) mit Installations-Assistent, lernender Sortierung,
   Einkaufs-Modus, Autocomplete, Statistik, Benutzerverwaltung und Admin-Backend.
 
+[1.2.1]: ../../releases/tag/v1.2.1
 [1.2]: ../../releases/tag/v1.2
 [1.1.1]: ../../releases/tag/v1.1.1
 [1.1]: ../../releases/tag/v1.1
