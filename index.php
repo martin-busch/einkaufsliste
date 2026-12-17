@@ -13,6 +13,32 @@ page_header('Liste', 'liste');
         ⚠️ Keine Verbindung – die Liste ist gerade nicht aktuell.
     </div>
 
+    <!-- Umschaltleiste: eine Schaltfläche je Liste, rechts die Verwaltung -->
+    <div class="list-switch mb-3">
+        <div class="list-tabs" id="listTabs"></div>
+        <button class="btn btn-sm btn-outline-secondary list-manage-btn" type="button"
+                data-bs-toggle="collapse" data-bs-target="#listManage"
+                aria-expanded="false" aria-controls="listManage"
+                title="Listen verwalten" aria-label="Listen verwalten">⚙</button>
+    </div>
+
+    <div class="collapse mb-3" id="listManage">
+        <div class="card card-body shadow-sm">
+            <h2 class="h6 text-muted mb-2">Listen verwalten</h2>
+            <div id="listManageRows" class="list-manage-rows"></div>
+            <form id="listCreateForm" class="input-group input-group-sm mt-3" autocomplete="off">
+                <input type="text" class="form-control" id="newListName" maxlength="50"
+                       placeholder="Neue Liste, z. B. Baumarkt" aria-label="Name der neuen Liste">
+                <button class="btn btn-outline-success text-nowrap" type="submit">Anlegen</button>
+            </form>
+            <p class="small text-muted mt-2 mb-0">
+                Jede Liste lernt ihren eigenen Laufweg und schlägt vor, was dort häufig
+                gekauft wird. Archivierte Listen verschwinden aus der Leiste, ihre
+                Einkäufe bleiben in der Statistik erhalten.
+            </p>
+        </div>
+    </div>
+
     <!-- Artikel hinzufügen: Name und Details in einem Rutsch -->
     <div class="card shadow-sm mb-3 add-card">
         <div class="card-body p-2 p-sm-3">
@@ -34,7 +60,7 @@ page_header('Liste', 'liste');
     <div id="openList" class="list-group shadow-sm mb-3"></div>
     <div id="emptyHint" class="text-center text-muted py-5 d-none">
         <div class="display-6">🎉</div>
-        <p class="mt-2 mb-0">Die Liste ist leer.</p>
+        <p class="mt-2 mb-0">Diese Liste ist leer.</p>
     </div>
 
     <!-- Abgehakte Artikel: bleiben stehen, bis jemand aufräumt -->

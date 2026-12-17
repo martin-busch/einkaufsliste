@@ -93,6 +93,24 @@
     var clearDoneBtn = document.getElementById('clearDoneBtn');
     var emptyHint = document.getElementById('emptyHint');
     var netHint = document.getElementById('netHint');
+    var listTabs = document.getElementById('listTabs');
+    var listManage = document.getElementById('listManage');
+    var listManageRows = document.getElementById('listManageRows');
+    var listCreateForm = document.getElementById('listCreateForm');
+    var newListName = document.getElementById('newListName');
+
+    // Zuletzt gewählte Liste, je Gerät gemerkt. Der Server prüft die Angabe und
+    // schaltet still auf die erste Liste um, wenn es sie nicht mehr gibt.
+    var LIST_KEY = 'einkauf:list';
+    var currentList = 0;
+    try {
+        currentList = parseInt(localStorage.getItem(LIST_KEY), 10) || 0;
+    } catch (err) {} // localStorage kann im Privatmodus fehlen
+
+    function rememberList(id) {
+        currentList = id;
+        try { localStorage.setItem(LIST_KEY, String(id)); } catch (err) {}
+    }
 
     var currentVersion = null;
     var pendingOps = 0;
@@ -115,9 +133,13 @@
         if (data !== undefined) {
             opts.method = 'POST';
             opts.headers['Content-Type'] = 'application/json';
+            // Jede Anfrage trägt die gewünschte Liste mit – der Server antwortet
+            // immer mit dem Zustand genau dieser Liste.
+            if (data.list === undefined) { data.list = currentList; }
             opts.body = JSON.stringify(data);
         }
-        return fetch('api.php?action=' + encodeURIComponent(action), opts).then(function (r) {
+        var url = 'api.php?action=' + encodeURIComponent(action) + '&list=' + encodeURIComponent(currentList);
+        return fetch(url, opts).then(function (r) {
             if (r.status === 401) { location.href = 'login.php'; throw new Error('auth'); }
             if (r.status === 403) { location.reload(); throw new Error('csrf'); } // veraltetes Token: Seite holt sich ein frisches
             if (r.status >= 400 && r.status < 500) {
@@ -162,9 +184,36 @@
             + '</div>';
     }
 
+    /** Umschaltleiste: je Liste eine Schaltfläche mit Anzahl offener Artikel. */
+    function renderTabs(state) {
+        if (!listTabs || !state.lists) { return; }
+        listTabs.innerHTML = state.lists.map(function (l) {
+            var aktiv = Number(l.id) === Number(state.list);
+            return '<button type="button" class="list-tab' + (aktiv ? ' active' : '') + '"'
+                + ' data-list="' + l.id + '"' + (aktiv ? ' aria-current="true"' : '') + '>'
+                + esc(l.name)
+                + (Number(l.open_count) > 0 ? '<span class="list-tab-count">' + Number(l.open_count) + '</span>' : '')
+                + '</button>';
+        }).join('');
+        // Mehr als eine Liste? Dann lohnt die Leiste – sonst nimmt sie nur Platz.
+        listTabs.parentNode.classList.toggle('single', state.lists.length < 2);
+
+        var aktive = listTabs.querySelector('.list-tab.active');
+        if (aktive && aktive.scrollIntoView) {
+            aktive.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+    }
+
     function render(state) {
         if (!state || !state.ok) { return; }
         currentVersion = state.version;
+
+        // Der Server hat womöglich auf eine andere Liste ausgewichen, etwa weil
+        // die gemerkte inzwischen archiviert wurde.
+        if (state.list && Number(state.list) !== Number(currentList)) {
+            rememberList(Number(state.list));
+        }
+        renderTabs(state);
 
         // Offene Artikel
         openList.innerHTML = state.open.map(function (i) { return itemRow(i, false); }).join('');
@@ -181,7 +230,7 @@
     function mutate(action, data) {
         var seq = ++requestSeq;
         pendingOps++;
-        api(action, data).then(function (state) {
+        return api(action, data).then(function (state) {
             if (seq < renderedSeq) { return; } // überholte Antwort verwerfen
             renderedSeq = seq;
             render(state);
@@ -240,12 +289,137 @@
         }
     }); }
 
+    /* ---------- Listen ---------- */
+
+    function switchList(id) {
+        if (!id || Number(id) === Number(currentList)) { return; }
+        rememberList(Number(id));
+        // Sofort umschalten, damit die Leiste nicht erst auf den Server wartet.
+        var tabs = listTabs ? listTabs.querySelectorAll('.list-tab') : [];
+        Array.prototype.forEach.call(tabs, function (t) {
+            t.classList.toggle('active', Number(t.dataset.list) === Number(currentList));
+        });
+        openList.innerHTML = '';
+        doneWrap.classList.add('d-none');
+        addName.value = '';
+        addDetails.value = '';
+        mutate('state', undefined);
+        loadSuggestions('');
+    }
+
+    if (listTabs) {
+        listTabs.addEventListener('click', function (e) {
+            var tab = e.target.closest('.list-tab');
+            if (tab) { switchList(parseInt(tab.dataset.list, 10)); }
+        });
+    }
+
+    /** Verwaltungsbereich: alle Listen, auch die archivierten. */
+    function renderManage(rows) {
+        if (!listManageRows) { return; }
+        if (!rows.length) {
+            listManageRows.innerHTML = '<p class="small text-muted mb-0">Noch keine Liste vorhanden.</p>';
+            return;
+        }
+        listManageRows.innerHTML = rows.map(function (l) {
+            var archiviert = Number(l.archived) === 1;
+            var loeschbar = Number(l.used) === 0;
+            return '<div class="list-manage-row' + (archiviert ? ' archived' : '') + '" data-list="' + l.id + '">'
+                + '<input type="text" class="form-control form-control-sm list-name" maxlength="50"'
+                + ' value="' + esc(l.name) + '" aria-label="Name der Liste">'
+                + (archiviert
+                    ? '<button type="button" class="btn btn-sm btn-outline-success" data-do="restore">Zurückholen</button>'
+                    : '<button type="button" class="btn btn-sm btn-outline-secondary" data-do="archive">Archivieren</button>')
+                + (loeschbar
+                    ? '<button type="button" class="btn btn-sm btn-outline-danger" data-do="delete"'
+                      + ' aria-label="Liste löschen" title="Liste löschen">×</button>'
+                    : '')
+                + '</div>';
+        }).join('');
+    }
+
+    function loadManage() {
+        api('list_manage').then(function (res) {
+            if (res && res.ok) { renderManage(res.lists || []); }
+        }).catch(function () {});
+    }
+
+    if (listManage) {
+        listManage.addEventListener('shown.bs.collapse', loadManage);
+        // Beim Seitenaufbau kann der Bereich schon offen sein (gemerkter Zustand).
+        if (listManage.classList.contains('show')) { loadManage(); }
+
+        listManage.addEventListener('click', function (e) {
+            var btn = e.target.closest('button[data-do]');
+            if (!btn) { return; }
+            var row = btn.closest('.list-manage-row');
+            var id = parseInt(row.dataset.list, 10);
+            var name = row.querySelector('.list-name').value.trim();
+            var tun = btn.dataset.do;
+
+            if (tun === 'delete' && !window.confirm('Liste „' + name + '“ löschen?')) { return; }
+            if (tun === 'archive' && !window.confirm('Liste „' + name + '“ archivieren?\n\n'
+                + 'Sie verschwindet aus der Leiste. Ihre Einkäufe bleiben in der Statistik, '
+                + 'und zurückholen lässt sie sich hier jederzeit.')) { return; }
+
+            // Der Verwaltungsbereich hat seine eigene Sicht und muss danach
+            // ebenfalls neu geladen werden.
+            mutate('list_' + tun, { id: id }).then(loadManage);
+        });
+
+        // Umbenennen: Enter im Namensfeld, oder sobald es den Fokus verliert.
+        listManage.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && e.target.classList.contains('list-name')) {
+                e.preventDefault();
+                e.target.blur();
+            }
+        });
+        listManage.addEventListener('focusout', function (e) {
+            if (!e.target.classList.contains('list-name')) { return; }
+            var row = e.target.closest('.list-manage-row');
+            var name = e.target.value.trim();
+            if (name === '' || name === e.target.defaultValue) {
+                e.target.value = e.target.defaultValue;
+                return;
+            }
+            e.target.defaultValue = name;
+            mutate('list_rename', { id: parseInt(row.dataset.list, 10), name: name }).then(loadManage);
+        });
+    }
+
+    if (listCreateForm) {
+        listCreateForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var name = newListName.value.trim();
+            if (name === '') { return; }
+            newListName.value = '';
+            // Der Server antwortet mit dem Zustand der neuen Liste; damit das
+            // Umschalten auch hier ankommt, wird sie direkt gemerkt.
+            var seq = ++requestSeq;
+            pendingOps++;
+            api('list_create', { name: name }).then(function (state) {
+                if (seq < renderedSeq) { return; }
+                renderedSeq = seq;
+                if (state && state.list) { rememberList(Number(state.list)); }
+                render(state);
+                showNetHint(false);
+                loadManage();
+                loadSuggestions('');
+            }).catch(function (err) {
+                if (err && err.userMessage) { window.alert(err.userMessage); }
+            }).finally(function () { pendingOps--; });
+        });
+    }
+
     /* ---------- Vorschläge (Autocomplete / Schnell-Hinzufügen) ---------- */
 
     var suggestTimer = null;
 
     function loadSuggestions(q) {
-        fetch('api.php?action=suggest&q=' + encodeURIComponent(q), { headers: { 'X-CSRF-Token': csrf } })
+        // Die Vorschläge hängen an der Liste: Im Baumarkt soll nicht stehen,
+        // was im Supermarkt häufig ist.
+        fetch('api.php?action=suggest&list=' + encodeURIComponent(currentList)
+                + '&q=' + encodeURIComponent(q), { headers: { 'X-CSRF-Token': csrf } })
             .then(function (r) { return r.json(); })
             .then(function (res) {
                 if (!res.ok) { return; }

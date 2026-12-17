@@ -1,6 +1,6 @@
 # 🛒 Einkaufsliste
 
-**Aktuelle Version: 1.1.1** · [Änderungsverlauf](CHANGELOG.md) · [Releases](../../releases)
+**Aktuelle Version: 1.2** · [Änderungsverlauf](CHANGELOG.md) · [Releases](../../releases)
 
 Eine selbst gehostete, gemeinsame Einkaufsliste für Familie, Haushalt oder WG – inspiriert von Apps wie Bring!, aber ohne Cloud-Zwang: Die Daten bleiben auf dem eigenen Webspace. Läuft als installierbare Web-App (PWA) auf jedem Smartphone, Tablet oder Desktop.
 
@@ -10,13 +10,14 @@ Eine selbst gehostete, gemeinsame Einkaufsliste für Familie, Haushalt oder WG �
 
 ## Funktionen
 
-- **Gemeinsame Liste in Echtzeit** – alle Mitglieder sehen dieselbe Liste, Änderungen erscheinen automatisch (5-Sekunden-Abgleich), ohne dass die Seite neu geladen werden muss
+- **Gemeinsame Listen in Echtzeit** – alle Mitglieder sehen dieselben Listen, Änderungen erscheinen automatisch (5-Sekunden-Abgleich), ohne dass die Seite neu geladen werden muss
+- **Mehrere Listen** – „Supermarkt“, „Baumarkt“, „Drogerie“ … nebeneinander, umschaltbar über eine Leiste mit Anzahl offener Artikel. Anlegen, umbenennen und archivieren direkt in der App
 - **Eingabe in einem Rutsch** – Artikelname und optionale Details (Menge, Marke, …) stehen direkt untereinander; Enter legt an, ohne Umweg über einen zusätzlichen Knopf
-- **Lernende Sortierung** – die Liste merkt sich, in welcher Reihenfolge Artikel im Laden abgehakt werden, und sortiert sich mit der Zeit passend zum Laufweg
+- **Lernende Sortierung je Liste** – jede Liste merkt sich, in welcher Reihenfolge ihre Artikel im Laden abgehakt werden, und sortiert sich mit der Zeit passend zum jeweiligen Laufweg
 - **Abhaken ohne Vorlauf** – kein Starten und Beenden eines Einkaufs: Abgehaktes verschwindet aus der Liste und steht durchgestrichen darunter, bis jemand auf „🧹 Aufräumen“ tippt. Versehentlich Abgehaktes holt ein Antippen zurück
-- **Autocomplete & Schnell-Vorschläge** – einmal gekaufte Artikel werden vorgeschlagen, häufige zuerst
-- **Schlanke Artikeldatenbank** – gespeichert wird nur der Artikelname; Details wie „2 Liter“ oder „von der Bäckerei“ hängen am einzelnen Listeneintrag und blähen die Vorschläge nicht auf
-- **Statistik** – wer kauft am meisten, Top-Artikel, letzte Einkäufe
+- **Vorschläge passend zur Liste** – die Chips zeigen, was in *dieser* Liste häufig gekauft wird; beim Tippen durchsucht die Autovervollständigung die ganze Artikeldatenbank
+- **Gemeinsame, schlanke Artikeldatenbank** – gespeichert wird nur der Artikelname, einmal für alle Listen; Details wie „2 Liter“ oder „von der Bäckerei“ hängen am einzelnen Listeneintrag und blähen die Vorschläge nicht auf
+- **Statistik** – wer kauft am meisten, Top-Artikel, letzte Einkäufe; wahlweise über alle Listen zusammen oder je Liste
 - **Benutzerverwaltung** – Admin-Backend zum Anlegen von Mitgliedern (Aktivierung per Mail-Link oder manuell weitergegebenem Link), Profilbilder, Artikeldatenbank pflegen
 - **PWA** – „Zum Startbildschirm hinzufügen“ ergibt eine App mit eigenem Icon, inklusive Offline-Hinweisseite
 - **Ohne Framework, ohne Composer** – reines PHP + Vanilla-JS + Bootstrap, bewusst einfach gehalten für klassisches Shared Hosting
@@ -56,7 +57,13 @@ Die App ist für klassisches Shared Hosting gebaut, wie es die gängigen Anbiete
 
 Neue Version einfach über die bestehenden Dateien hochladen – **ohne** `config.php` zu überschreiben (steht ohnehin in `.gitignore` und ist in Releases nicht enthalten). `install.php` startet bei vorhandener `config.php` nicht erneut.
 
-Beim Schritt von **1.0 auf 1.1 ändert sich das Datenbankschema nicht**: Artikeldatenbank, Benutzer, Historie und Statistik bleiben unverändert erhalten, es ist kein Migrationsschritt nötig. Was sich sonst ändert, steht im [Änderungsverlauf](CHANGELOG.md).
+**Datenbank-Updates laufen von selbst.** Seit Version 1.2 merkt die App an einer Versionsmarke in der Datenbank, dass ihr Schema älter ist, und zieht es beim ersten Aufruf nach – abgesichert über eine Datenbanksperre, damit parallele Zugriffe sich nicht in die Quere kommen. Ein abgebrochener Durchlauf darf einfach wiederholt werden: Jeder Schritt prüft vorher, ob er schon erledigt ist.
+
+Vorhandene Daten bleiben dabei erhalten. Beim Schritt auf 1.2 etwa wandern alle bisherigen Einträge und Einkäufe in eine automatisch angelegte Liste namens „Einkaufsliste“, die sich anschließend umbenennen lässt. Artikel, Benutzer, Historie und Statistik sind unverändert.
+
+> **Lege vor einem Update trotzdem eine Sicherung der Datenbank an.** Im Kundenmenü der meisten Hoster sind das zwei Klicks, und es ist die einzige Rückfallebene, die wirklich trägt.
+
+Was sich in der jeweiligen Version sonst ändert, steht im [Änderungsverlauf](CHANGELOG.md). Wenn die App nach einem Update einen Serverfehler meldet, fehlen dem Datenbank-Benutzer vermutlich die Rechte für `ALTER TABLE` – bei den gängigen Hostern besitzt er die Datenbank und hat sie.
 
 ### Neuinstallation
 

@@ -3,7 +3,7 @@
 /* WICHTIG bei jedem Release: Diesen Namen hochzählen (passend zu APP_VERSION in
    inc/bootstrap.php). Assets werden cache-first ausgeliefert – ohne neuen
    Cache-Namen bekommen bereits installierte Geräte die neuen Dateien nie. */
-var VERSION = '1.1.1';
+var VERSION = '1.2';
 var CACHE = 'einkauf-v' + VERSION;
 
 /* Die Versionskennung muss zu asset() in inc/layout.php passen: Nur wenn HTML

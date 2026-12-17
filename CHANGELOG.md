@@ -4,6 +4,68 @@ Alle nennenswerten Änderungen an der Einkaufsliste. Das Format orientiert sich 
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionierung an
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.2] – 2026-12-17
+
+### Neu
+
+- **Mehrere Listen.** Neben der bisherigen Liste lassen sich weitere anlegen –
+  etwa „Supermarkt“, „Baumarkt“ und „Drogerie“. Über eine Leiste am oberen Rand
+  wechselt man zwischen ihnen; jede Schaltfläche zeigt, wie viele Artikel offen
+  sind. Alle Listen gehören allen Mitgliedern, so wie bisher die eine.
+- **Jede Liste lernt ihren eigenen Laufweg.** Die Sortierung nach der üblichen
+  Abhak-Reihenfolge wird je Liste gezählt – der Weg durch den Supermarkt
+  verwässert also nicht den durch den Baumarkt.
+- **Vorschläge richten sich nach der Liste.** Die Chips zeigen, was in *dieser*
+  Liste häufig gekauft wird. Sobald jemand tippt, durchsucht die Autovervoll-
+  ständigung weiterhin die ganze Artikeldatenbank. Eine frisch angelegte Liste
+  bekommt übergangsweise die insgesamt häufigsten Artikel vorgeschlagen.
+- **Die Artikeldatenbank bleibt gemeinsam** – „Milch“ gibt es nur einmal,
+  unabhängig davon, in wie vielen Listen sie vorkommt. Derselbe Artikel darf
+  gleichzeitig in mehreren Listen offen stehen.
+- **Listen verwalten** über das Zahnrad neben der Leiste: anlegen, umbenennen,
+  archivieren und zurückholen. Archivierte Listen verschwinden aus der Leiste,
+  ihre Einkäufe bleiben in der Statistik. Endgültig löschen lässt sich nur eine
+  Liste, an der kein einziger Eintrag hängt – alles andere würde Historie
+  zerreißen. Die letzte verbliebene Liste ist geschützt.
+- **Statistik mit Listenfilter.** Standardmäßig zählt sie weiter über alle
+  Listen zusammen, lässt sich aber auf eine einzelne einschränken. In „Zuletzt
+  gekauft“ steht jetzt zusätzlich, aus welcher Liste ein Artikel stammt.
+- **Automatisches Datenbank-Update.** Die App erkennt an einer Versionsmarke,
+  dass ihr Schema älter ist, und zieht es beim ersten Aufruf selbst nach –
+  abgesichert über eine Datenbanksperre, damit parallele Aufrufe sich nicht in
+  die Quere kommen. Ein Update ist damit weiterhin ein reiner Datei-Upload.
+
+### Geändert
+
+- Das Abräumen über „🧹 Aufräumen“ betrifft nur noch die gerade angezeigte
+  Liste. Eine Runde in einer anderen Liste bleibt unberührt.
+- **Benutzertabelle im Backend aufgeräumt.** Die drei Aktionen standen als
+  nebeneinander laufende Formulare in einer Zelle ohne Breitenbegrenzung; das
+  native Dateifeld für das Profilbild bringt eine eigene Mindestbreite mit und
+  ließ die Tabelle dadurch waagerecht aus dem Container laufen. Jetzt stehen
+  die Aktionen untereinander in einer Spalte fester Breite, und lange
+  Mailadressen brechen nicht mehr mitten im Wort um.
+- Das Schema steht jetzt gemeinsam in `inc/schema.php`, statt im Installations-
+  Assistenten zu stecken. Installation und Update erzeugen dadurch garantiert
+  dieselben Tabellen.
+- Neue Indizes auf `list_items` und `purchases` entlasten den 5-Sekunden-Abgleich,
+  der bisher bei jedem Aufruf zwei vollständige Tabellendurchläufe brauchte.
+
+### Datenbank
+
+Erstmals seit 1.0 ändert sich das Schema. Das Update läuft von selbst und ist so
+gebaut, dass **nichts verloren geht**: Die Spalte `list_id` kommt zunächst
+leer hinzu, alle vorhandenen Einträge und Einkäufe wandern in die automatisch
+angelegte Liste „Einkaufsliste“, und erst danach wird die Spalte verbindlich
+gemacht. Artikel, Benutzer, Historie und Statistik bleiben unverändert.
+
+Ein abgebrochener Durchlauf lässt sich gefahrlos wiederholen – jeder Schritt
+prüft vorher, ob er schon erledigt ist.
+
+> **Vor dem Update bitte trotzdem eine Sicherung der Datenbank anlegen.** Es ist
+> die erste Schemaänderung dieses Projekts, und eine Sicherung kostet im
+> Kundenmenü des Hosters zwei Klicks.
+
 ## [1.1.1] – 2026-09-13
 
 ### Sicherheit
@@ -135,6 +197,7 @@ Artikeldatenbank, Benutzer, Historie und Statistik bleiben vollständig erhalten
   (PHP + MySQL/MariaDB) mit Installations-Assistent, lernender Sortierung,
   Einkaufs-Modus, Autocomplete, Statistik, Benutzerverwaltung und Admin-Backend.
 
+[1.2]: ../../releases/tag/v1.2
 [1.1.1]: ../../releases/tag/v1.1.1
 [1.1]: ../../releases/tag/v1.1
 [1.0]: ../../releases/tag/v1.0

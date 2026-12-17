@@ -97,6 +97,44 @@
     display: flex; align-items: center; justify-content: space-between; gap: .5rem;
 }
 
+/* Umschaltleiste der Listen: waagerecht scrollbar, damit auch sechs Listen
+   auf einem schmalen Handy noch erreichbar bleiben. */
+.list-switch { display: flex; align-items: center; gap: .4rem; }
+.list-tabs {
+    display: flex; gap: .35rem; flex: 1 1 auto;
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+}
+.list-tabs::-webkit-scrollbar { display: none; }
+.list-tab {
+    flex: 0 0 auto;
+    border: 1px solid var(--bs-border-color); border-radius: 999px;
+    background: var(--bs-body-bg); color: var(--bs-body-color);
+    padding: .3rem .85rem; font-size: .9rem; line-height: 1.3;
+    display: inline-flex; align-items: center; gap: .35rem;
+}
+.list-tab.active {
+    background: var(--bs-success); border-color: var(--bs-success); color: #fff;
+    font-weight: 600;
+}
+/* In der Statistik sind die Schaltflächen Links – ohne Unterstreichung. */
+a.list-tab { text-decoration: none; }
+a.list-tab.archived { opacity: .65; font-style: italic; }
+.list-tab-count {
+    font-size: .72rem; min-width: 1.25rem; padding: 0 .25rem; border-radius: 999px;
+    background: var(--bs-secondary-bg); color: var(--bs-secondary-color); text-align: center;
+}
+.list-tab.active .list-tab-count { background: rgba(255,255,255,.3); color: #fff; }
+/* Bei nur einer Liste bleibt die Verwaltung erreichbar, die Leiste tritt zurück. */
+.list-switch.single .list-tab { opacity: .75; }
+.list-manage-btn { flex: 0 0 auto; border-radius: 999px; }
+
+/* Verwaltungsbereich */
+.list-manage-rows { display: flex; flex-direction: column; gap: .4rem; }
+.list-manage-row { display: flex; align-items: center; gap: .35rem; }
+.list-manage-row .list-name { flex: 1 1 auto; min-width: 0; }
+.list-manage-row.archived .list-name { opacity: .6; font-style: italic; }
+
 /* Hinweis bei Verbindungsproblemen – unaufdringlich, aber sichtbar */
 .net-hint {
     background: var(--bs-warning-bg-subtle);

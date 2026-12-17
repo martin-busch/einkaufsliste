@@ -2,12 +2,14 @@
 declare(strict_types=1);
 
 /** Version der App – wird im Backend angezeigt und versioniert den PWA-Cache. */
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.2';
 
 date_default_timezone_set('Europe/Berlin');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
+
+require_once __DIR__ . '/schema.php';
 
 /* ---------- Fehlerbehandlung ---------- */
 
@@ -147,6 +149,9 @@ function db(): PDO
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES   => false,
         ]);
+        // Nach einem Datei-Update zieht die App ihr Datenbankschema selbst nach.
+        // Im Normalfall ist das eine einzige Abfrage auf eine einzeilige Tabelle.
+        ensure_schema($pdo);
     }
     return $pdo;
 }

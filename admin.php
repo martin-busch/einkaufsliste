@@ -173,14 +173,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->exec('DELETE FROM list_items WHERE checked_at IS NOT NULL');
             $db->exec('DELETE FROM purchases');
             $db->commit();
-            flash_set('success', 'Einkäufe und Statistik wurden zurückgesetzt. Artikel und offene Liste bleiben erhalten.');
+            flash_set('success', 'Einkäufe und Statistik wurden zurückgesetzt. Artikel und die offenen Einträge aller Listen bleiben erhalten.');
         } elseif ($do === 'reset_all') {
             $db->beginTransaction();
             $db->exec('DELETE FROM list_items');
             $db->exec('DELETE FROM purchases');
             $db->exec('DELETE FROM articles');
             $db->commit();
-            flash_set('success', 'App zurückgesetzt: alle Artikel, Listeneinträge und Einkäufe wurden gelöscht.');
+            flash_set('success', 'App zurückgesetzt: alle Artikel, Listeneinträge und Einkäufe wurden gelöscht. Die Listen selbst bleiben bestehen.');
         }
     } catch (PDOException $e) {
         // PDOException erbt von RuntimeException – sie muss deshalb VOR dem
@@ -269,7 +269,7 @@ page_header('Backend', 'admin');
                         <div class="fw-semibold"><?= h($u['name']) ?> <?php if ($u['is_admin']): ?><span class="badge text-bg-success">Admin</span><?php endif; ?></div>
                         <div class="small text-muted"><?= h($u['username']) ?></div>
                     </td>
-                    <td class="d-none d-md-table-cell small"><?= h($u['email']) ?></td>
+                    <td class="d-none d-md-table-cell small text-break"><?= h($u['email']) ?></td>
                     <td>
                         <?php if ($u['active']): ?>
                             <span class="badge text-bg-success">aktiv</span>
@@ -279,33 +279,42 @@ page_header('Backend', 'admin');
                             <span class="badge text-bg-secondary">deaktiviert</span>
                         <?php endif; ?>
                     </td>
-                    <td class="text-end pe-3">
-                        <form method="post" action="admin.php" class="d-inline">
-                            <?= csrf_field() ?>
-                            <input type="hidden" name="do" value="reset">
-                            <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
-                            <button class="btn btn-sm btn-outline-secondary" type="submit"
-                                    title="Mail mit Link zum (neuen) Passwort senden">Passwort-Link senden</button>
-                        </form>
-                        <form method="post" action="admin.php" enctype="multipart/form-data"
-                              class="d-inline-flex align-items-center gap-1 mt-1">
-                            <?= csrf_field() ?>
-                            <input type="hidden" name="do" value="setimage">
-                            <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
-                            <input class="form-control form-control-sm w-auto" type="file" name="image"
-                                   accept=".jpg,.jpeg,image/jpeg" required aria-label="Neues Bild (JPG)">
-                            <button class="btn btn-sm btn-outline-secondary" type="submit">Bild speichern</button>
-                        </form>
-                        <?php if (!$u['is_admin']): ?>
-                            <form method="post" action="admin.php" class="d-inline">
+                    <td class="pe-3">
+                        <?php /* Feste Spaltenbreite statt nebeneinander laufender Formulare: Das
+                                 native Dateifeld bringt eine eigene Mindestbreite mit und ließ die
+                                 Tabelle sonst waagerecht aus dem Container laufen. */ ?>
+                        <div class="d-flex flex-column gap-1 ms-auto" style="width:13.5rem;max-width:100%">
+                            <form method="post" action="admin.php" class="m-0">
                                 <?= csrf_field() ?>
-                                <input type="hidden" name="do" value="toggle">
+                                <input type="hidden" name="do" value="reset">
                                 <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
-                                <button class="btn btn-sm btn-outline-<?= $u['active'] ? 'danger' : 'success' ?>" type="submit">
-                                    <?= $u['active'] ? 'Deaktivieren' : 'Aktivieren' ?>
-                                </button>
+                                <button class="btn btn-sm btn-outline-secondary w-100" type="submit"
+                                        title="Mail mit Link zum (neuen) Passwort senden">Passwort-Link senden</button>
                             </form>
-                        <?php endif; ?>
+                            <?php /* Dateifeld auf eigener Zeile: Das native Steuerelement
+                                     zeigt Knopf und Dateinamen nebeneinander und wird sonst
+                                     unleserlich abgeschnitten. */ ?>
+                            <form method="post" action="admin.php" enctype="multipart/form-data"
+                                  class="d-flex flex-column gap-1 m-0">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="do" value="setimage">
+                                <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+                                <input class="form-control form-control-sm" style="min-width:0"
+                                       type="file" name="image" accept=".jpg,.jpeg,image/jpeg"
+                                       required aria-label="Neues Profilbild (JPG)">
+                                <button class="btn btn-sm btn-outline-secondary w-100" type="submit">Bild speichern</button>
+                            </form>
+                            <?php if (!$u['is_admin']): ?>
+                                <form method="post" action="admin.php" class="m-0">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="do" value="toggle">
+                                    <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+                                    <button class="btn btn-sm btn-outline-<?= $u['active'] ? 'danger' : 'success' ?> w-100" type="submit">
+                                        <?= $u['active'] ? 'Deaktivieren' : 'Aktivieren' ?>
+                                    </button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
                     </td>
                 </tr>
             <?php endforeach; ?>
@@ -368,7 +377,7 @@ page_header('Backend', 'admin');
         <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
             <div>
                 <div class="fw-semibold">Einkäufe zurücksetzen</div>
-                <div class="small text-muted">Löscht alle Einkäufe und die Statistik. Artikeldatenbank und offene Liste bleiben erhalten; die Sortierung beginnt von vorn.</div>
+                <div class="small text-muted">Löscht alle Einkäufe und die Statistik. Artikeldatenbank und die offenen Einträge aller Listen bleiben erhalten; die gelernte Sortierung beginnt in jeder Liste von vorn.</div>
             </div>
             <form method="post" action="admin.php"
                   data-confirm="Wirklich ALLE Einkäufe und die gesamte Statistik löschen? Das kann nicht rückgängig gemacht werden.">
@@ -381,7 +390,7 @@ page_header('Backend', 'admin');
         <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
             <div>
                 <div class="fw-semibold">App zurücksetzen</div>
-                <div class="small text-muted">Löscht Einkäufe, Statistik, die komplette Artikeldatenbank und die aktuelle Liste. Benutzer bleiben erhalten.</div>
+                <div class="small text-muted">Löscht Einkäufe, Statistik, die komplette Artikeldatenbank und die Einträge aller Listen. Benutzer und die Listen selbst bleiben erhalten.</div>
             </div>
             <form method="post" action="admin.php"
                   data-confirm="Wirklich die KOMPLETTE App zurücksetzen? Alle Artikel, Listeneinträge und Einkäufe werden unwiderruflich gelöscht.">

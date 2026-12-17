@@ -15,11 +15,17 @@ declare(strict_types=1);
 
 // install.php läuft bewusst ohne inc/bootstrap.php – die Version steht daher hier
 // noch einmal separat und muss bei einem Release mitgezogen werden.
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.2';
 // PHP 8.1 ist seit dem 31.12.2025 End of Life, 8.2 erhält nur noch bis Ende 2026
 // Sicherheitsupdates. 8.3 ist die älteste Version, die noch gepflegt wird – und
 // bei allen gängigen Hostern ohne Aufpreis wählbar.
 const MIN_PHP = '8.3.0';
+
+// Das Schema steht gemeinsam in inc/schema.php, damit Installation und spätere
+// Updates garantiert dieselben Tabellen erzeugen. Die Datei hat selbst keine
+// Abhängigkeiten und darf deshalb auch hier eingebunden werden, obwohl der
+// Assistent sonst ohne inc/bootstrap.php auskommt.
+require_once __DIR__ . '/inc/schema.php';
 
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
@@ -78,85 +84,6 @@ function check_requirements(): array
         $checks[] = [(bool)$ok, "Verzeichnis „{$dir}/“ beschreibbar", ''];
     }
     return $checks;
-}
-
-/** Alle Tabellen anlegen (idempotent). */
-function create_schema(PDO $db): void
-{
-    $db->exec("
-        CREATE TABLE IF NOT EXISTS users (
-            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-            username VARCHAR(50) NOT NULL UNIQUE,
-            name VARCHAR(100) NOT NULL,
-            email VARCHAR(190) NOT NULL UNIQUE,
-            image VARCHAR(120) DEFAULT NULL,
-            pass_hash VARCHAR(255) DEFAULT NULL,
-            is_admin TINYINT(1) NOT NULL DEFAULT 0,
-            active TINYINT(1) NOT NULL DEFAULT 0,
-            created_at DATETIME NOT NULL
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    ");
-    $db->exec("
-        CREATE TABLE IF NOT EXISTS password_tokens (
-            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-            user_id INT UNSIGNED NOT NULL,
-            token_hash CHAR(64) NOT NULL,
-            expires_at DATETIME NOT NULL,
-            used_at DATETIME DEFAULT NULL,
-            created_at DATETIME NOT NULL,
-            INDEX idx_token (token_hash),
-            CONSTRAINT fk_pt_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    ");
-    $db->exec("
-        CREATE TABLE IF NOT EXISTS articles (
-            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-            name VARCHAR(100) NOT NULL UNIQUE,
-            created_at DATETIME NOT NULL
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    ");
-    $db->exec("
-        CREATE TABLE IF NOT EXISTS purchases (
-            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-            started_by INT UNSIGNED NOT NULL,
-            started_at DATETIME NOT NULL,
-            finished_by INT UNSIGNED DEFAULT NULL,
-            finished_at DATETIME DEFAULT NULL,
-            CONSTRAINT fk_p_start FOREIGN KEY (started_by) REFERENCES users(id),
-            CONSTRAINT fk_p_finish FOREIGN KEY (finished_by) REFERENCES users(id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    ");
-    $db->exec("
-        CREATE TABLE IF NOT EXISTS list_items (
-            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-            article_id INT UNSIGNED NOT NULL,
-            details VARCHAR(255) DEFAULT NULL,
-            added_by INT UNSIGNED NOT NULL,
-            added_at DATETIME NOT NULL,
-            checked_by INT UNSIGNED DEFAULT NULL,
-            checked_at DATETIME DEFAULT NULL,
-            purchase_id INT UNSIGNED DEFAULT NULL,
-            check_pos INT UNSIGNED DEFAULT NULL,
-            INDEX idx_checked (checked_at),
-            INDEX idx_article (article_id),
-            INDEX idx_purchase (purchase_id),
-            CONSTRAINT fk_li_article FOREIGN KEY (article_id) REFERENCES articles(id),
-            CONSTRAINT fk_li_added FOREIGN KEY (added_by) REFERENCES users(id),
-            CONSTRAINT fk_li_checked FOREIGN KEY (checked_by) REFERENCES users(id),
-            CONSTRAINT fk_li_purchase FOREIGN KEY (purchase_id) REFERENCES purchases(id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    ");
-    $db->exec("
-        CREATE TABLE IF NOT EXISTS login_attempts (
-            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-            username VARCHAR(50) NOT NULL,
-            ip VARCHAR(45) NOT NULL,
-            success TINYINT(1) NOT NULL DEFAULT 0,
-            attempted_at DATETIME NOT NULL,
-            INDEX idx_user_time (username, attempted_at),
-            INDEX idx_ip_time (ip, attempted_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    ");
 }
 
 $checks = check_requirements();
@@ -241,6 +168,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$errors && $db !== null) {
         try {
             create_schema($db);
+            // Legt die erste Liste an und schreibt die Schemaversion fest.
+            migrate_schema($db);
 
             // Admin anlegen (aktiv, Passwort direkt gesetzt – kein Mailversand nötig)
             $st = $db->prepare('SELECT COUNT(*) FROM users WHERE username = ? OR email = ?');
