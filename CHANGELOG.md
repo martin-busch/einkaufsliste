@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Einkaufsliste. Das Format orientiert sich 
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionierung an
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.3.1] – 2026-12-20
+
+### Geändert
+
+- **Listenverwaltung aufgeräumt.** Jede Zeile hat jetzt dieselben vier Knöpfe in
+  festen Spalten – nach oben, nach unten, archivieren bzw. zurückholen, löschen –,
+  alle als gleich große Symbole. Bisher fehlte der Löschknopf bei benutzten Listen,
+  wodurch die Namensfelder unterschiedlich breit waren und nichts fluchtete. Was
+  gerade nicht geht, ist ausgegraut; der Löschknopf einer benutzten Liste erklärt
+  beim Antippen, warum sie sich nur archivieren lässt. Das Feld für eine neue Liste
+  schließt bündig mit den Zeilen darüber ab.
+
 ## [1.3] – 2026-12-20
 
 ### Neu
@@ -295,6 +307,7 @@ Artikeldatenbank, Benutzer, Historie und Statistik bleiben vollständig erhalten
   (PHP + MySQL/MariaDB) mit Installations-Assistent, lernender Sortierung,
   Einkaufs-Modus, Autocomplete, Statistik, Benutzerverwaltung und Admin-Backend.
 
+[1.3.1]: ../../releases/tag/v1.3.1
 [1.3]: ../../releases/tag/v1.3
 [1.2.1]: ../../releases/tag/v1.2.1
 [1.2]: ../../releases/tag/v1.2

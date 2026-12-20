@@ -152,12 +152,30 @@ a.list-tab.archived { opacity: .65; font-style: italic; }
 .list-manage-btn { flex: 0 0 auto; border-radius: 999px; }
 
 /* Verwaltungsbereich */
+/* Jede Zeile: Name | ↑ | ↓ | Archivieren/Zurückholen | Löschen – vier gleich
+   große Knöpfe in festen Spalten. Die Anlegen-Zeile nutzt dieselben Maße,
+   ihr Knopf ist genau so breit wie die vier zusammen. */
+#listManage {
+    --lm-btn: 2.25rem;
+    --lm-gap: .35rem;
+}
 .list-manage-rows { display: flex; flex-direction: column; gap: .4rem; }
-.list-manage-row { display: flex; align-items: center; gap: .35rem; }
+.list-manage-row { display: flex; align-items: center; gap: var(--lm-gap); }
 .list-manage-row .list-name { flex: 1 1 auto; min-width: 0; }
-/* Reihenfolge-Pfeile: schmal, aber groß genug für den Daumen. */
-.list-manage-row .list-arrow { flex: 0 0 auto; min-width: 2rem; padding-left: .35rem; padding-right: .35rem; }
+.list-manage-row .btn-icon {
+    flex: 0 0 var(--lm-btn);
+    width: var(--lm-btn);
+    height: calc(1.5em + .5rem + 2px);   /* = Höhe von form-control-sm */
+    padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+.list-manage-row .btn-icon svg { width: 1rem; height: 1rem; }
+.list-manage-row .btn-icon:disabled { opacity: .3; }
+.list-manage-row .btn-icon.is-blocked { opacity: .45; }
 .list-manage-row.archived .list-name { opacity: .6; font-style: italic; }
+.list-create { display: flex; gap: var(--lm-gap); }
+.list-create .form-control { flex: 1 1 auto; min-width: 0; }
+.list-create .btn { flex: 0 0 calc(4 * var(--lm-btn) + 3 * var(--lm-gap)); }
 
 /* Hinweis bei Verbindungsproblemen – unaufdringlich, aber sichtbar */
 .net-hint {

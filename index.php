@@ -26,15 +26,16 @@ page_header('Liste', 'liste');
         <div class="card card-body shadow-sm">
             <h2 class="h6 text-muted mb-2">Listen verwalten</h2>
             <div id="listManageRows" class="list-manage-rows"></div>
-            <form id="listCreateForm" class="input-group input-group-sm mt-3" autocomplete="off">
-                <input type="text" class="form-control" id="newListName" maxlength="50"
+            <form id="listCreateForm" class="list-create mt-3" autocomplete="off">
+                <input type="text" class="form-control form-control-sm" id="newListName" maxlength="50"
                        placeholder="Neue Liste, z. B. Baumarkt" aria-label="Name der neuen Liste">
-                <button class="btn btn-outline-success text-nowrap" type="submit">Anlegen</button>
+                <button class="btn btn-sm btn-outline-success text-nowrap" type="submit">Anlegen</button>
             </form>
             <p class="small text-muted mt-2 mb-0">
-                Jede Liste lernt ihren eigenen Laufweg und schlägt vor, was dort häufig
-                gekauft wird. Archivierte Listen verschwinden aus der Leiste, ihre
-                Einkäufe bleiben in der Statistik erhalten.
+                Pfeile ändern die Reihenfolge in der Leiste. Archivierte Listen verschwinden
+                aus der Leiste, ihre Einkäufe bleiben in der Statistik erhalten. Löschen geht
+                nur bei Listen, die noch nie benutzt wurden. Jede Liste lernt ihren eigenen
+                Laufweg und schlägt vor, was dort häufig gekauft wird.
             </p>
         </div>
     </div>

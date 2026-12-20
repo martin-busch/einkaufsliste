@@ -337,6 +337,25 @@
         });
     }
 
+    /* Symbole der Verwaltung als SVG: Schriftzeichen wie ↑ werden je nach
+       Gerät unterschiedlich groß und bekommen farbige Kanten. */
+    var ICONS = {
+        up: '<path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/>',
+        down: '<path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/>',
+        archive: '<path d="M2 3.5h12v3H2zM3 6.5V13h10V6.5M6.5 9.5h3"/>',
+        restore: '<path d="M2.5 2.5v4h4"/><path d="M2.9 6.5a5.5 5.5 0 1 1 .4 4"/>',
+        delete: '<path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.7 8.7h6.6l.7-8.7M6.8 7v4M9.2 7v4"/>'
+    };
+
+    function iconBtn(tun, farbe, label, gesperrt, extra) {
+        return '<button type="button" class="btn btn-sm btn-outline-' + farbe + ' btn-icon' + (extra || '') + '"'
+            + ' data-do="' + tun + '"' + (gesperrt ? ' disabled' : '')
+            + ' aria-label="' + esc(label) + '" title="' + esc(label) + '">'
+            + '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none"'
+            + ' stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+            + ICONS[tun] + '</svg></button>';
+    }
+
     /** Verwaltungsbereich: alle Listen, auch die archivierten. */
     function renderManage(rows) {
         if (!listManageRows) { return; }
@@ -345,28 +364,26 @@
             return;
         }
         // Die Reihenfolge hier ist die der Leiste: oben = links, unten = rechts.
-        // Pfeile nur für aktive Listen; archivierte stehen ohnehin am Ende.
+        // Jede Zeile hat dieselben vier Knöpfe in festen Spalten, damit alles
+        // fluchtet; was gerade nicht geht, ist ausgegraut statt weggelassen.
         var aktive = rows.filter(function (l) { return Number(l.archived) !== 1; });
         listManageRows.innerHTML = rows.map(function (l) {
             var archiviert = Number(l.archived) === 1;
             var loeschbar = Number(l.used) === 0;
             var idx = aktive.indexOf(l);
-            var pfeile = archiviert ? '' :
-                '<button type="button" class="btn btn-sm btn-outline-secondary list-arrow" data-do="up"'
-                + (idx === 0 ? ' disabled' : '') + ' aria-label="Nach oben (in der Leiste nach links)" title="Nach oben">↑</button>'
-                + '<button type="button" class="btn btn-sm btn-outline-secondary list-arrow" data-do="down"'
-                + (idx === aktive.length - 1 ? ' disabled' : '') + ' aria-label="Nach unten (in der Leiste nach rechts)" title="Nach unten">↓</button>';
             return '<div class="list-manage-row' + (archiviert ? ' archived' : '') + '" data-list="' + Number(l.id) + '">'
                 + '<input type="text" class="form-control form-control-sm list-name" maxlength="50"'
                 + ' value="' + esc(l.name) + '" aria-label="Name der Liste">'
-                + pfeile
+                + iconBtn('up', 'secondary', 'Nach oben (in der Leiste nach links)', archiviert || idx === 0)
+                + iconBtn('down', 'secondary', 'Nach unten (in der Leiste nach rechts)', archiviert || idx === aktive.length - 1)
                 + (archiviert
-                    ? '<button type="button" class="btn btn-sm btn-outline-success" data-do="restore">Zurückholen</button>'
-                    : '<button type="button" class="btn btn-sm btn-outline-secondary" data-do="archive">Archivieren</button>')
-                + (loeschbar
-                    ? '<button type="button" class="btn btn-sm btn-outline-danger" data-do="delete"'
-                      + ' aria-label="Liste löschen" title="Liste löschen">×</button>'
-                    : '')
+                    ? iconBtn('restore', 'success', 'Zurückholen', false)
+                    : iconBtn('archive', 'secondary', 'Archivieren', false))
+                // Benutzte Listen bleiben klickbar und erklären dann, warum es nicht geht –
+                // ein bloß ausgegrauter Knopf sagt auf dem Handy nichts.
+                + iconBtn('delete', loeschbar ? 'danger' : 'secondary',
+                    loeschbar ? 'Löschen' : 'Löschen nicht möglich – Liste ist schon in Gebrauch', false,
+                    loeschbar ? '' : ' is-blocked')
                 + '</div>';
         }).join('');
     }
@@ -392,6 +409,12 @@
 
             if (tun === 'up' || tun === 'down') {
                 mutate('list_move', { id: id, dir: tun }).then(loadManage);
+                return;
+            }
+            if (tun === 'delete' && btn.classList.contains('is-blocked')) {
+                window.alert('„' + name + '“ lässt sich nicht löschen: In der Liste stecken Artikel, '
+                    + 'Einkäufe oder Verschiebungen, die sonst der Statistik verloren gingen.\n\n'
+                    + 'Stattdessen archivieren – dann verschwindet sie aus der Leiste.');
                 return;
             }
             if (tun === 'delete' && !window.confirm('Liste „' + name + '“ löschen?')) { return; }
