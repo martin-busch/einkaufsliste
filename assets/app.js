@@ -84,6 +84,7 @@
     var csrf = document.querySelector('meta[name="csrf"]').content;
     var addForm = document.getElementById('addForm');
     var addName = document.getElementById('addName');
+    var addAmount = document.getElementById('addAmount');
     var addDetails = document.getElementById('addDetails');
     var suggestionsEl = document.getElementById('suggestions');
     var openList = document.getElementById('openList');
@@ -98,6 +99,11 @@
     var listManageRows = document.getElementById('listManageRows');
     var listCreateForm = document.getElementById('listCreateForm');
     var newListName = document.getElementById('newListName');
+    var moveAllBtn = document.getElementById('moveAllBtn');
+
+    // Zuletzt gerenderter Zustand – der Bearbeiten-Dialog liest daraus Menge,
+    // Details und die verfügbaren Listen.
+    var lastState = null;
 
     // Zuletzt gewählte Liste, je Gerät gemerkt. Der Server prüft die Angabe und
     // schaltet still auf die erste Liste um, wenn es sie nicht mehr gibt.
@@ -173,14 +179,17 @@
     /* ---------- Rendering ---------- */
 
     function itemRow(item, checked) {
-        var meta = checked
-            ? '<div class="item-meta">von ' + esc(item.checked_by_name) + '</div>'
-            : (item.details ? '<div class="item-details">' + esc(item.details) + '</div>' : '');
-        return '<div class="list-group-item item-row' + (checked ? ' item-done' : '') + '" data-id="' + item.id + '">'
+        // Die Menge steht gut sichtbar neben dem Namen – im Laden ist sie die
+        // wichtigste Angabe. Details folgen klein darunter.
+        var amount = item.amount ? ' <span class="item-amount">' + esc(item.amount) + '</span>' : '';
+        var details = item.details ? '<div class="item-details">' + esc(item.details) + '</div>' : '';
+        var meta = checked ? '<div class="item-meta">von ' + esc(item.checked_by_name) + '</div>' : '';
+        return '<div class="list-group-item item-row' + (checked ? ' item-done' : '') + '" data-id="' + Number(item.id) + '">'
             + '<button type="button" class="check-btn" aria-label="' + (checked ? 'Zurücklegen' : 'Abhaken') + '">'
             + (checked ? '✓' : '') + '</button>'
-            + '<div class="item-text"><div class="item-name">' + esc(item.name) + '</div>' + meta + '</div>'
-            + (checked ? '' : '<button type="button" class="del-btn" aria-label="Von der Liste entfernen">×</button>')
+            + '<div class="item-text"><div class="item-name">' + esc(item.name) + amount + '</div>' + details + meta + '</div>'
+            + (checked ? '' : '<button type="button" class="edit-btn" aria-label="Bearbeiten" title="Menge, Details oder Liste ändern">✎</button>'
+                + '<button type="button" class="del-btn" aria-label="Von der Liste entfernen">×</button>')
             + '</div>';
     }
 
@@ -190,7 +199,7 @@
         listTabs.innerHTML = state.lists.map(function (l) {
             var aktiv = Number(l.id) === Number(state.list);
             return '<button type="button" class="list-tab' + (aktiv ? ' active' : '') + '"'
-                + ' data-list="' + l.id + '"' + (aktiv ? ' aria-current="true"' : '') + '>'
+                + ' data-list="' + Number(l.id) + '"' + (aktiv ? ' aria-current="true"' : '') + '>'
                 + esc(l.name)
                 + (Number(l.open_count) > 0 ? '<span class="list-tab-count">' + Number(l.open_count) + '</span>' : '')
                 + '</button>';
@@ -223,6 +232,12 @@
         doneList.innerHTML = state.done.map(function (i) { return itemRow(i, true); }).join('');
         doneWrap.classList.toggle('d-none', state.done.length === 0);
         doneCount.textContent = state.done.length;
+
+        // „Rest verschieben“ lohnt nur, wenn es etwas zu verschieben und ein Ziel gibt.
+        if (moveAllBtn) {
+            moveAllBtn.classList.toggle('d-none', !(state.open.length > 0 && state.lists && state.lists.length > 1));
+        }
+        lastState = state;
     }
 
     /* ---------- Aktionen ---------- */
@@ -238,6 +253,9 @@
         }).catch(function (err) {
             if (err && err.userMessage) {
                 window.alert(err.userMessage);
+                // Etwa wenn die Liste inzwischen archiviert wurde: gleich den
+                // aktuellen Stand holen, statt auf den nächsten Abgleich zu warten.
+                setTimeout(refresh, 0);
             } else if (!err || (err.message !== 'auth' && err.message !== 'csrf')) {
                 showNetHint(true);
             }
@@ -251,6 +269,10 @@
             mutate('delete', { id: parseInt(row.dataset.id, 10) });
             return;
         }
+        if (e.target.closest('.edit-btn')) {
+            openEditor(parseInt(row.dataset.id, 10));
+            return;
+        }
         row.classList.add('item-checking');
         mutate('check', { id: parseInt(row.dataset.id, 10) });
     });
@@ -260,20 +282,21 @@
         if (row) { mutate('uncheck', { id: parseInt(row.dataset.id, 10) }); }
     });
 
-    // Artikel und Details wandern gemeinsam raus; in die Artikeldatenbank
+    // Artikel, Menge und Details wandern gemeinsam raus; in die Artikeldatenbank
     // übernimmt der Server nur den Namen.
-    function addItem(name, details, refocus) {
+    function addItem(name, amount, details) {
         if (name === '') { return; }
-        mutate('add', { name: name, details: details });
+        mutate('add', { name: name, amount: amount, details: details });
         addName.value = '';
+        if (addAmount) { addAmount.value = ''; }
         addDetails.value = '';
-        if (refocus) { addName.focus(); }
+        addName.focus();
         loadSuggestions('');
     }
 
     addForm.addEventListener('submit', function (e) {
         e.preventDefault();
-        addItem(addName.value.trim(), addDetails.value.trim(), true);
+        addItem(addName.value.trim(), addAmount ? addAmount.value.trim() : '', addDetails.value.trim());
     });
 
     // Absichtlich abgesichert: Während eines Updates kann diese Datei für einen
@@ -321,12 +344,22 @@
             listManageRows.innerHTML = '<p class="small text-muted mb-0">Noch keine Liste vorhanden.</p>';
             return;
         }
+        // Die Reihenfolge hier ist die der Leiste: oben = links, unten = rechts.
+        // Pfeile nur für aktive Listen; archivierte stehen ohnehin am Ende.
+        var aktive = rows.filter(function (l) { return Number(l.archived) !== 1; });
         listManageRows.innerHTML = rows.map(function (l) {
             var archiviert = Number(l.archived) === 1;
             var loeschbar = Number(l.used) === 0;
-            return '<div class="list-manage-row' + (archiviert ? ' archived' : '') + '" data-list="' + l.id + '">'
+            var idx = aktive.indexOf(l);
+            var pfeile = archiviert ? '' :
+                '<button type="button" class="btn btn-sm btn-outline-secondary list-arrow" data-do="up"'
+                + (idx === 0 ? ' disabled' : '') + ' aria-label="Nach oben (in der Leiste nach links)" title="Nach oben">↑</button>'
+                + '<button type="button" class="btn btn-sm btn-outline-secondary list-arrow" data-do="down"'
+                + (idx === aktive.length - 1 ? ' disabled' : '') + ' aria-label="Nach unten (in der Leiste nach rechts)" title="Nach unten">↓</button>';
+            return '<div class="list-manage-row' + (archiviert ? ' archived' : '') + '" data-list="' + Number(l.id) + '">'
                 + '<input type="text" class="form-control form-control-sm list-name" maxlength="50"'
                 + ' value="' + esc(l.name) + '" aria-label="Name der Liste">'
+                + pfeile
                 + (archiviert
                     ? '<button type="button" class="btn btn-sm btn-outline-success" data-do="restore">Zurückholen</button>'
                     : '<button type="button" class="btn btn-sm btn-outline-secondary" data-do="archive">Archivieren</button>')
@@ -357,6 +390,10 @@
             var name = row.querySelector('.list-name').value.trim();
             var tun = btn.dataset.do;
 
+            if (tun === 'up' || tun === 'down') {
+                mutate('list_move', { id: id, dir: tun }).then(loadManage);
+                return;
+            }
             if (tun === 'delete' && !window.confirm('Liste „' + name + '“ löschen?')) { return; }
             if (tun === 'archive' && !window.confirm('Liste „' + name + '“ archivieren?\n\n'
                 + 'Sie verschwindet aus der Leiste. Ihre Einkäufe bleiben in der Statistik, '
@@ -411,6 +448,88 @@
         });
     }
 
+    /* ---------- Eintrag bearbeiten / verschieben ---------- */
+
+    var editModalEl = document.getElementById('editModal');
+    var editForm = document.getElementById('editForm');
+    var editName = document.getElementById('editName');
+    var editAmount = document.getElementById('editAmount');
+    var editDetails = document.getElementById('editDetails');
+    var editList = document.getElementById('editList');
+    var editListWrap = document.getElementById('editListWrap');
+    var editingId = 0;
+
+    function modal(el) {
+        return (window.bootstrap && el) ? window.bootstrap.Modal.getOrCreateInstance(el) : null;
+    }
+
+    /** Auswahlliste der aktiven Listen; die gerade angezeigte ist vorausgewählt. */
+    function listOptions(select, selected, ohne) {
+        var lists = (lastState && lastState.lists) || [];
+        select.innerHTML = lists.filter(function (l) {
+            return Number(l.id) !== Number(ohne);
+        }).map(function (l) {
+            return '<option value="' + Number(l.id) + '"' + (Number(l.id) === Number(selected) ? ' selected' : '') + '>'
+                + esc(l.name) + '</option>';
+        }).join('');
+        return lists.length;
+    }
+
+    function openEditor(id) {
+        var item = lastState && lastState.open.filter(function (i) { return Number(i.id) === id; })[0];
+        if (!item || !editModalEl) { return; }
+        editingId = id;
+        editName.textContent = item.name;
+        editAmount.value = item.amount || '';
+        editDetails.value = item.details || '';
+        var anzahl = listOptions(editList, currentList, 0);
+        // Mit nur einer Liste gibt es nichts zu verschieben.
+        editListWrap.classList.toggle('d-none', anzahl < 2);
+        modal(editModalEl).show();
+    }
+
+    if (editModalEl) {
+        // Auf dem Handy erst fokussieren, wenn der Dialog steht – sonst springt
+        // die Tastatur auf, bevor die Einblendung fertig ist.
+        editModalEl.addEventListener('shown.bs.modal', function () { editAmount.focus(); });
+
+        editForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var ziel = parseInt(editList.value, 10) || 0;
+            mutate('update', {
+                id: editingId,
+                amount: editAmount.value.trim(),
+                details: editDetails.value.trim(),
+                move_to: ziel !== Number(currentList) ? ziel : 0
+            });
+            modal(editModalEl).hide();
+        });
+    }
+
+    var moveAllModalEl = document.getElementById('moveAllModal');
+    var moveAllForm = document.getElementById('moveAllForm');
+    var moveAllText = document.getElementById('moveAllText');
+    var moveAllTarget = document.getElementById('moveAllTarget');
+
+    if (moveAllBtn && moveAllModalEl) {
+        moveAllBtn.addEventListener('click', function () {
+            if (!lastState) { return; }
+            var hier = lastState.lists.filter(function (l) { return Number(l.id) === Number(currentList); })[0];
+            var n = lastState.open.length;
+            moveAllText.textContent = (n === 1 ? 'Den offenen Artikel' : 'Alle ' + n + ' offenen Artikel')
+                + ' aus „' + (hier ? hier.name : '') + '“ verschieben:';
+            listOptions(moveAllTarget, 0, currentList);
+            modal(moveAllModalEl).show();
+        });
+
+        moveAllForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var ziel = parseInt(moveAllTarget.value, 10) || 0;
+            if (ziel) { mutate('move_all', { to: ziel }); }
+            modal(moveAllModalEl).hide();
+        });
+    }
+
     /* ---------- Vorschläge (Autocomplete / Schnell-Hinzufügen) ---------- */
 
     var suggestTimer = null;
@@ -424,7 +543,7 @@
             .then(function (res) {
                 if (!res.ok) { return; }
                 suggestionsEl.innerHTML = res.suggestions.map(function (s) {
-                    return '<button type="button" class="chip" data-name="' + esc(s.name) + '">+ ' + esc(s.name) + '</button>';
+                    return '<button type="button" class="chip" data-name="' + esc(s.name) + '">' + esc(s.name) + '</button>';
                 }).join('');
             }).catch(function () {});
     }
@@ -437,9 +556,21 @@
     suggestionsEl.addEventListener('click', function (e) {
         var chip = e.target.closest('.chip');
         if (!chip) { return; }
-        // Bereits eingetippte Details gelten auch für einen angetippten Vorschlag.
-        addItem(chip.dataset.name, addDetails.value.trim(), false);
-        chip.remove(); // sofortige Rückmeldung, bevor die Vorschläge neu laden
+        // Ein Vorschlag landet nicht mehr sofort auf der Liste, sondern im
+        // Artikelfeld – so lassen sich Menge und Details noch ergänzen. Erst
+        // „+“ oder Enter fügt hinzu. Der Cursor springt gleich ins Mengenfeld.
+        addName.value = chip.dataset.name;
+        Array.prototype.forEach.call(suggestionsEl.querySelectorAll('.chip'), function (c) {
+            c.classList.toggle('chip-selected', c === chip);
+        });
+        (addAmount || addDetails).focus();
+    });
+
+    // Wer den übernommenen Namen von Hand ändert, hebt die Auswahl wieder auf.
+    addName.addEventListener('input', function () {
+        Array.prototype.forEach.call(suggestionsEl.querySelectorAll('.chip-selected'), function (c) {
+            c.classList.remove('chip-selected');
+        });
     });
 
     /* ---------- Live-Aktualisierung ---------- */

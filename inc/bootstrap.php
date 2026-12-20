@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Version der App – wird im Backend angezeigt und versioniert den PWA-Cache. */
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.3';
 
 date_default_timezone_set('Europe/Berlin');
 mb_internal_encoding('UTF-8');

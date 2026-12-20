@@ -1,6 +1,6 @@
 # 🛒 Einkaufsliste
 
-**Aktuelle Version: 1.2.1** · [Änderungsverlauf](CHANGELOG.md) · [Releases](../../releases)
+**Aktuelle Version: 1.3** · [Änderungsverlauf](CHANGELOG.md) · [Releases](../../releases)
 
 Eine selbst gehostete, gemeinsame Einkaufsliste für Familie, Haushalt oder WG – inspiriert von Apps wie Bring!, aber ohne Cloud-Zwang: Die Daten bleiben auf dem eigenen Webspace. Läuft als installierbare Web-App (PWA) auf jedem Smartphone, Tablet oder Desktop.
 
@@ -11,13 +11,14 @@ Eine selbst gehostete, gemeinsame Einkaufsliste für Familie, Haushalt oder WG �
 ## Funktionen
 
 - **Gemeinsame Listen in Echtzeit** – alle Mitglieder sehen dieselben Listen, Änderungen erscheinen automatisch (5-Sekunden-Abgleich), ohne dass die Seite neu geladen werden muss
-- **Mehrere Listen** – „Supermarkt“, „Baumarkt“, „Drogerie“ … nebeneinander, umschaltbar über eine Leiste mit Anzahl offener Artikel. Anlegen, umbenennen und archivieren direkt in der App
-- **Eingabe in einem Rutsch** – Artikelname und optionale Details (Menge, Marke, …) stehen direkt untereinander; Enter legt an, ohne Umweg über einen zusätzlichen Knopf
+- **Mehrere Listen** – „Supermarkt“, „Baumarkt“, „Drogerie“ … nebeneinander, umschaltbar über eine Leiste mit Anzahl offener Artikel. Anlegen, umbenennen, sortieren und archivieren direkt in der App
+- **Eingabe in einem Rutsch** – Artikel, Menge und Details stehen direkt untereinander; Enter legt an. Die Menge erscheint auf der Liste gut sichtbar neben dem Namen, und beides lässt sich später noch ändern
 - **Lernende Sortierung je Liste** – jede Liste merkt sich, in welcher Reihenfolge ihre Artikel im Laden abgehakt werden, und sortiert sich mit der Zeit passend zum jeweiligen Laufweg
 - **Abhaken ohne Vorlauf** – kein Starten und Beenden eines Einkaufs: Abgehaktes verschwindet aus der Liste und steht durchgestrichen darunter, bis jemand auf „🧹 Aufräumen“ tippt. Versehentlich Abgehaktes holt ein Antippen zurück
-- **Vorschläge passend zur Liste** – die Chips zeigen, was in *dieser* Liste häufig gekauft wird; beim Tippen durchsucht die Autovervollständigung die ganze Artikeldatenbank
-- **Gemeinsame, schlanke Artikeldatenbank** – gespeichert wird nur der Artikelname, einmal für alle Listen; Details wie „2 Liter“ oder „von der Bäckerei“ hängen am einzelnen Listeneintrag und blähen die Vorschläge nicht auf
-- **Statistik** – wer kauft am meisten, Top-Artikel, letzte Einkäufe; wahlweise über alle Listen zusammen oder je Liste
+- **Artikel zwischen Listen verschieben** – einzeln oder den kompletten offenen Rest auf einmal, etwa alles, was es beim Supermarkt nicht gab, auf die Liste des nächsten Ladens
+- **Vorschläge passend zur Liste** – die Chips zeigen, was in *dieser* Liste häufig gekauft wird. Antippen übernimmt den Artikel ins Eingabefeld, sodass sich Menge und Details noch ergänzen lassen; beim Tippen durchsucht die Autovervollständigung die ganze Artikeldatenbank
+- **Gemeinsame, schlanke Artikeldatenbank** – gespeichert wird nur der Artikelname, einmal für alle Listen; Menge und Details hängen am einzelnen Listeneintrag und blähen die Vorschläge nicht auf
+- **Statistik** – wer kauft am meisten, Top-Artikel, letzte Einkäufe und „Wo gibt es was?“: je Liste eine Trefferquote und je Artikel, wo er gekauft und wo er nicht bekommen wurde. Filterbar nach Liste und Jahr
 - **Benutzerverwaltung** – Admin-Backend zum Anlegen von Mitgliedern (Aktivierung per Mail-Link oder manuell weitergegebenem Link), Profilbilder, Artikeldatenbank pflegen
 - **PWA** – „Zum Startbildschirm hinzufügen“ ergibt eine App mit eigenem Icon, inklusive Offline-Hinweisseite
 - **Ohne Framework, ohne Composer** – reines PHP + Vanilla-JS + Bootstrap, bewusst einfach gehalten für klassisches Shared Hosting
@@ -72,7 +73,7 @@ Was sich in der jeweiligen Version sonst ändert, steht im [Änderungsverlauf](C
 ## Technik
 
 - **Backend:** PHP (PDO/MySQL, Sessions, CSRF-Schutz, Rate-Limiting beim Login, Security-Header inkl. CSP)
-- **Frontend:** Bootstrap **5.3.8** (mitgeliefert unter `assets/`, keine CDN-Einbindung – die Content-Security-Policy erlaubt ohnehin nur eigene Quellen) + Vanilla-JavaScript ohne Build-Schritt, JSON-API mit Versions-Abgleich für den Live-Sync
+- **Frontend:** Bootstrap **5.3.9** (mitgeliefert unter `assets/`, keine CDN-Einbindung – die Content-Security-Policy erlaubt ohnehin nur eigene Quellen) + Vanilla-JavaScript ohne Build-Schritt, JSON-API mit Versions-Abgleich für den Live-Sync
 - **Mail:** minimaler eigener SMTP-Client (STARTTLS + AUTH LOGIN), keine Abhängigkeiten
 - **Uploads:** Profilbilder werden serverseitig neu kodiert und auf 256×256 px beschnitten (entfernt Metadaten und eingebetteten Schadcode); der Upload-Ordner ist per `.htaccess` auf JPG-Auslieferung beschränkt und für Code-Ausführung gesperrt
 - **Sessions:** eigener Session-Ordner mit 30 Tagen Laufzeit (unabhängig von der Systembereinigung des Hosters)

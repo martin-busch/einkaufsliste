@@ -4,6 +4,88 @@ Alle nennenswerten Änderungen an der Einkaufsliste. Das Format orientiert sich 
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionierung an
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.3] – 2026-12-20
+
+### Neu
+
+- **Eigenes Feld für die Menge.** Die Eingabe hat jetzt drei Zeilen: Artikel,
+  Menge („2“, „500 g“, „1 Pack“) und Details („Bio“, „die große Packung“). Die Menge
+  erscheint auf der Liste als gut sichtbare Pille direkt neben dem Artikelnamen –
+  im Laden ist sie die wichtigste Angabe. Wie Details landet sie nie in der
+  Artikeldatenbank, sondern hängt am einzelnen Listeneintrag.
+- **Einträge nachträglich bearbeiten.** Ein Stift neben jedem offenen Artikel
+  öffnet einen Dialog, in dem sich Menge und Details ändern lassen. Ein leeres
+  Feld entfernt die Angabe. Den Artikelnamen selbst ändert der Dialog bewusst nicht –
+  das hieße, ihn in allen Listen umzubenennen, und gehört ins Backend.
+- **Artikel zwischen Listen verschieben.** Im selben Dialog lässt sich die Liste
+  wechseln. Unter der Liste verschiebt „↪ Offene Artikel in andere Liste
+  verschieben“ den kompletten offenen Rest auf einmal – etwa alles, was es beim
+  Supermarkt nicht gab, auf die Liste des nächsten Ladens. Abgehaktes bleibt, wo es
+  gekauft wurde. Steht derselbe Artikel in der Zielliste schon offen, werden beide
+  zusammengeführt statt verdoppelt.
+- **„Wo gibt es was?“ in der Statistik.** Jede Verschiebung wird protokolliert.
+  Daraus zeigt die Statistik je Liste eine Trefferquote (gekauft gegen
+  weitergeschoben) und je Artikel, wo er gekauft und wo er nicht bekommen wurde.
+- **Jahresfilter in der Statistik**, kombinierbar mit dem Listenfilter. Ohne Auswahl
+  zählt sie wie bisher über alle Jahre.
+- **Reihenfolge der Listen änderbar.** In der Verwaltung stehen neben jeder
+  aktiven Liste ↑ und ↓. Oben in der Verwaltung entspricht links in der Leiste.
+  Zurückgeholte Listen kommen ans Ende.
+
+### Geändert
+
+- **Vorschlags-Chips setzen den Artikel nicht mehr sofort auf die Liste.**
+  Antippen übernimmt ihn ins Artikelfeld und springt in das Mengenfeld; erst „+“
+  oder Enter fügt hinzu. So lassen sich auch bei bekannten Artikeln Menge und
+  Details ergänzen. Der angetippte Chip bleibt hervorgehoben, bis man den Namen von
+  Hand ändert oder hinzufügt.
+- Die Backend-Aktionen „Einkäufe zurücksetzen“ und „App zurücksetzen“ leeren
+  auch das Protokoll der Verschiebungen.
+
+### Sicherheit
+
+Für diese Version wurde der seit dem letzten Audit (1.1) hinzugekommene Code –
+Listen, Verschiebungen, Migration, rund 1.600 Zeilen – noch einmal auf SQL-Injection,
+XSS, CSRF und Datenintegrität durchgesehen. Ergebnis: keine ausnutzbare Lücke. Alle
+Datenbankzugriffe sind parametrisiert, alle schreibenden Aktionen verlangen POST und
+CSRF-Token, alle Texte laufen maskiert ins HTML. Nachgebessert wurde:
+
+- **Listenbezogene Aktionen greifen nicht mehr daneben.** Wurde eine Liste
+  archiviert, während jemand sie noch offen hatte, wichen „Hinzufügen“,
+  „Aufräumen“ und „Alles verschieben“ still auf die erste Liste aus – ein Tipp
+  traf dann eine Liste, die der Nutzer nie gesehen hatte. Jetzt brechen diese
+  Aktionen mit einem Hinweis ab, und die Ansicht springt sofort auf eine gültige
+  Liste.
+- IDs werden beim Einbau ins HTML zusätzlich als Zahl erzwungen. Kein Angriffsweg
+  bekannt – sie stammen aus Primärschlüsseln –, aber eine spätere Änderung kann so
+  nicht versehentlich eine Lücke öffnen.
+- Alle Sicherheitskorrekturen aus 1.1 wurden auf Regressionen geprüft und sind
+  vollständig erhalten.
+
+### Aktualität
+
+- **Bootstrap 5.3.8 → 5.3.9** (11.11.2026), gegen die Prüfsumme der npm-Registry
+  und unabhängig gegen jsDelivr verifiziert. Für 5.3.8 ist keine Lücke bekannt –
+  die beiden Advisories vom 2.12.2026 (GHSA-pj28-6c95-2682, GHSA-hhp5-vh47-5858)
+  betreffen ausschließlich die Vorabversion 6.0.0-alpha.1. 5.3.9 bringt Bugfixes;
+  an den von der App genutzten CSS-Variablen und Komponenten ändert sich nichts.
+- Popper 2.11.8 (im Bootstrap-Bundle) ist aktuell und ohne Meldungen.
+
+### Behoben
+
+- **Migration:** Ein Schritt aus 1.2 setzte `list_id` bei jedem Durchlauf erneut auf
+  `NOT NULL` – auch wenn die Spalte das längst war und einen Fremdschlüssel trug.
+  Beim Update auf 1.3 hätte das die Tabelle unnötig neu aufgebaut und hätte an
+  „used in a foreign key constraint“ scheitern können. Jeder Schritt prüft jetzt
+  vorher, ob er noch nötig ist.
+
+### Datenbank
+
+Schema 3. Das Update läuft wie gewohnt beim ersten Aufruf von selbst und ist rein
+additiv: Die neue Spalte `list_items.amount` darf leer bleiben, und die neue Tabelle
+`item_moves` beginnt leer. Vorhandene Einträge behalten ihre Details unverändert –
+wer dort bisher Mengen eingetragen hat, findet sie weiterhin unter Details.
+
 ## [1.2.1] – 2026-12-17
 
 ### Geändert
@@ -213,6 +295,7 @@ Artikeldatenbank, Benutzer, Historie und Statistik bleiben vollständig erhalten
   (PHP + MySQL/MariaDB) mit Installations-Assistent, lernender Sortierung,
   Einkaufs-Modus, Autocomplete, Statistik, Benutzerverwaltung und Admin-Backend.
 
+[1.3]: ../../releases/tag/v1.3
 [1.2.1]: ../../releases/tag/v1.2.1
 [1.2]: ../../releases/tag/v1.2
 [1.1.1]: ../../releases/tag/v1.1.1

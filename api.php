@@ -96,6 +96,67 @@ function clean_list_name(string $raw): string
     return $name;
 }
 
+/** Menge säubern: leer wird NULL, höchstens 40 Zeichen („2“, „500 g“, „1 Pack“). */
+function clean_amount(string $raw): ?string
+{
+    $v = trim(preg_replace('/\s+/u', ' ', $raw) ?? '');
+    return $v === '' ? null : mb_substr($v, 0, 40);
+}
+
+/** Details säubern: leer wird NULL, höchstens 255 Zeichen. */
+function clean_details(string $raw): ?string
+{
+    $v = trim($raw);
+    return $v === '' ? null : mb_substr($v, 0, 255);
+}
+
+/**
+ * Verschiebt einen offenen Eintrag in eine andere Liste und schreibt das ins
+ * Protokoll. Muss innerhalb einer Transaktion laufen.
+ *
+ * Steht derselbe Artikel in der Zielliste schon offen, werden beide Einträge
+ * zusammengeführt statt verdoppelt: Menge und Details des Ziels haben Vorrang,
+ * fehlende Angaben kommen vom verschobenen Eintrag. Protokolliert wird die
+ * Verschiebung in jedem Fall – für die Auswertung zählt, dass der Artikel in
+ * der Ausgangsliste nicht zu bekommen war.
+ *
+ * Liefert false, wenn es nichts zu verschieben gab (Eintrag schon abgehakt,
+ * gelöscht, bereits in der Zielliste oder Ziel nicht aktiv).
+ */
+function move_item(PDO $db, int $itemId, int $toList, int $userId): bool
+{
+    // FOR UPDATE auf einer bestehenden Zeile ist unkritisch – anders als bei der
+    // Suche nach einer offenen Runde gibt es hier immer einen Datensatz zum Sperren.
+    $st = $db->prepare('SELECT id, list_id, article_id, amount, details FROM list_items
+                         WHERE id = ? AND checked_at IS NULL FOR UPDATE');
+    $st->execute([$itemId]);
+    $item = $st->fetch();
+    if (!$item || (int)$item['list_id'] === $toList) {
+        return false;
+    }
+
+    $st = $db->prepare('SELECT id FROM lists WHERE id = ? AND archived_at IS NULL');
+    $st->execute([$toList]);
+    if ($st->fetchColumn() === false) {
+        return false;
+    }
+
+    $st = $db->prepare('SELECT id FROM list_items WHERE list_id = ? AND article_id = ? AND checked_at IS NULL LIMIT 1');
+    $st->execute([$toList, (int)$item['article_id']]);
+    $dort = $st->fetchColumn();
+    if ($dort !== false) {
+        $db->prepare('UPDATE list_items SET amount = COALESCE(amount, ?), details = COALESCE(details, ?) WHERE id = ?')
+           ->execute([$item['amount'], $item['details'], (int)$dort]);
+        $db->prepare('DELETE FROM list_items WHERE id = ?')->execute([$itemId]);
+    } else {
+        $db->prepare('UPDATE list_items SET list_id = ? WHERE id = ?')->execute([$toList, $itemId]);
+    }
+
+    $db->prepare('INSERT INTO item_moves (article_id, from_list_id, to_list_id, moved_by, moved_at) VALUES (?,?,?,?,?)')
+       ->execute([(int)$item['article_id'], (int)$item['list_id'], $toList, $userId, now()]);
+    return true;
+}
+
 /* ---------- Einkaufsrunden ---------- */
 
 /**
@@ -169,7 +230,7 @@ function state_payload(PDO $db, int $listId): array
     // ihren eigenen Laufweg; neue/unbekannte Artikel stehen nach Eintragsdatum
     // unten.
     $st = $db->prepare(
-        'SELECT li.id, a.name, li.details, ua.name AS added_by_name
+        'SELECT li.id, a.name, li.amount, li.details, ua.name AS added_by_name
            FROM list_items li
            JOIN articles a ON a.id = li.article_id
            JOIN users ua ON ua.id = li.added_by
@@ -188,7 +249,7 @@ function state_payload(PDO $db, int $listId): array
     // Abgehakte Artikel der noch offenen Runde(n) dieser Liste: stehen
     // durchgestrichen darunter, bis jemand aufräumt oder ROUND_TIMEOUT abläuft.
     $st = $db->prepare(
-        'SELECT li.id, a.name, li.details, uc.name AS checked_by_name
+        'SELECT li.id, a.name, li.amount, li.details, uc.name AS checked_by_name
            FROM list_items li
            JOIN articles a ON a.id = li.article_id
            JOIN users uc ON uc.id = li.checked_by
@@ -216,6 +277,23 @@ if ($gewuenscht === '') {
     $gewuenscht = in_scalar($input, 'list');
 }
 $listId = resolve_list_id($db, (int)$gewuenscht);
+
+/**
+ * Bricht ab, wenn die angefragte Liste nicht mehr aktiv ist.
+ *
+ * resolve_list_id() weicht für die ANZEIGE bewusst still auf die erste Liste
+ * aus. Für Aktionen, die sich auf „diese Liste“ beziehen, wäre genau das
+ * gefährlich: Hat jemand eine Liste offen, die ein anderer Nutzer
+ * gerade archiviert, träfe sein „Aufräumen“ oder „Alles verschieben“ sonst eine
+ * ganz andere Liste, die er nie gesehen hat.
+ */
+function require_requested_list(string $gewuenscht, int $listId): void
+{
+    if ((int)$gewuenscht > 0 && (int)$gewuenscht !== $listId) {
+        json_out(['ok' => false, 'error' => 'Diese Liste wurde inzwischen archiviert oder gelöscht. '
+            . 'Die Ansicht wird gleich aktualisiert – bitte dann noch einmal versuchen.'], 409);
+    }
+}
 
 switch ($action) {
 
@@ -268,15 +346,16 @@ switch ($action) {
 
     case 'add':
         if (!$isPost) json_out(['ok' => false], 405);
+        require_requested_list($gewuenscht, $listId);
         $name = trim(in_scalar($input, 'name'));
-        $details = trim(in_scalar($input, 'details'));
         if ($name === '' || mb_strlen($name) > 100) {
             json_out(['ok' => false, 'error' => 'Bitte einen Artikelnamen mit max. 100 Zeichen angeben.'], 422);
         }
-        // In die Artikeldatenbank wandert ausschließlich der Name. Details hängen
-        // am einzelnen Listeneintrag und werden nie zu einem eigenen Artikel.
-        // Die Artikeldatenbank ist für alle Listen dieselbe.
-        $details = mb_substr($details, 0, 255);
+        // In die Artikeldatenbank wandert ausschließlich der Name. Menge und
+        // Details hängen am einzelnen Listeneintrag und werden nie zu einem
+        // eigenen Artikel. Die Artikeldatenbank ist für alle Listen dieselbe.
+        $amount  = clean_amount(in_scalar($input, 'amount'));
+        $details = clean_details(in_scalar($input, 'details'));
 
         $st = $db->prepare('SELECT id FROM articles WHERE name = ?');
         $st->execute([$name]);
@@ -300,20 +379,24 @@ switch ($action) {
             $articleId = (int)$articleId;
         }
 
-        // Steht der Artikel in DIESER Liste schon offen? Dann ggf. nur Details
-        // ergänzen. In einer anderen Liste darf er gleichzeitig stehen.
+        // Steht der Artikel in DIESER Liste schon offen? Dann nur Menge und
+        // Details übernehmen, soweit neue angegeben wurden. In einer anderen
+        // Liste darf er gleichzeitig stehen.
         $st = $db->prepare('SELECT id FROM list_items WHERE list_id = ? AND article_id = ? AND checked_at IS NULL LIMIT 1');
         $st->execute([$listId, $articleId]);
         $existing = $st->fetchColumn();
         if ($existing !== false) {
-            if ($details !== '') {
+            if ($amount !== null) {
+                $db->prepare('UPDATE list_items SET amount = ? WHERE id = ?')->execute([$amount, (int)$existing]);
+            }
+            if ($details !== null) {
                 $db->prepare('UPDATE list_items SET details = ? WHERE id = ?')->execute([$details, (int)$existing]);
             }
             json_out(state_payload($db, $listId));
         }
 
-        $db->prepare('INSERT INTO list_items (list_id, article_id, details, added_by, added_at) VALUES (?,?,?,?,?)')
-           ->execute([$listId, $articleId, $details !== '' ? $details : null, (int)$user['id'], now()]);
+        $db->prepare('INSERT INTO list_items (list_id, article_id, amount, details, added_by, added_at) VALUES (?,?,?,?,?,?)')
+           ->execute([$listId, $articleId, $amount, $details, (int)$user['id'], now()]);
         json_out(state_payload($db, $listId));
 
     case 'check':
@@ -395,6 +478,7 @@ switch ($action) {
 
     case 'clear_done':
         if (!$isPost) json_out(['ok' => false], 405);
+        require_requested_list($gewuenscht, $listId);
         // Schließt die offenen Runden DIESER Liste ab: Die abgehakten Artikel
         // verschwinden von der Liste, bleiben aber als Historie für Statistik
         // und Sortierung. Eine andere Liste bleibt unberührt.
@@ -409,7 +493,95 @@ switch ($action) {
         }
         json_out(state_payload($db, $listId));
 
+    case 'update':
+        if (!$isPost) json_out(['ok' => false], 405);
+        // Menge und Details eines offenen Eintrags nachträglich ändern, wahlweise
+        // zugleich in eine andere Liste verschieben. Anders als beim Anlegen löscht
+        // ein leeres Feld hier die Angabe – man will sie ja gerade entfernen können.
+        // Der Artikelname bleibt unberührt: Ihn zu ändern hieße, den Artikel in
+        // allen Listen umzubenennen – das gehört ins Backend.
+        $id      = (int)in_scalar($input, 'id');
+        $amount  = clean_amount(in_scalar($input, 'amount'));
+        $details = clean_details(in_scalar($input, 'details'));
+        $moveTo  = (int)in_scalar($input, 'move_to');
+        $db->beginTransaction();
+        try {
+            $db->prepare('UPDATE list_items SET amount = ?, details = ? WHERE id = ? AND checked_at IS NULL')
+               ->execute([$amount, $details, $id]);
+            if ($moveTo > 0) {
+                move_item($db, $id, $moveTo, (int)$user['id']);
+            }
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+        json_out(state_payload($db, $listId));
+
+    case 'move_all':
+        if (!$isPost) json_out(['ok' => false], 405);
+        require_requested_list($gewuenscht, $listId);
+        // Alles, was in DIESER Liste noch offen ist, in eine andere schieben –
+        // etwa den Rest nach dem Supermarkt auf die Liste des nächsten Ladens.
+        // Abgehaktes bleibt, wo es gekauft wurde.
+        $to = (int)in_scalar($input, 'to');
+        if ($to === $listId) {
+            json_out(['ok' => false, 'error' => 'Bitte eine andere Liste als Ziel wählen.'], 422);
+        }
+        $st = $db->prepare('SELECT id FROM lists WHERE id = ? AND archived_at IS NULL');
+        $st->execute([$to]);
+        if ($st->fetchColumn() === false) {
+            json_out(['ok' => false, 'error' => 'Die Zielliste gibt es nicht mehr.'], 422);
+        }
+        $db->beginTransaction();
+        try {
+            $st = $db->prepare('SELECT id FROM list_items WHERE list_id = ? AND checked_at IS NULL ORDER BY id');
+            $st->execute([$listId]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $itemId) {
+                move_item($db, (int)$itemId, $to, (int)$user['id']);
+            }
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+        json_out(state_payload($db, $listId));
+
     /* ---------- Listen verwalten ---------- */
+
+    case 'list_move':
+        if (!$isPost) json_out(['ok' => false], 405);
+        // Reihenfolge der Listen: oben in der Verwaltung = links in der Leiste.
+        // Erst alle aktiven Listen lückenlos 1..n durchnummerieren, dann mit dem
+        // Nachbarn tauschen. Das räumt nebenbei doppelte Positionen auf, die
+        // ältere Stände hinterlassen haben können.
+        $id  = (int)in_scalar($input, 'id');
+        $dir = in_scalar($input, 'dir') === 'up' ? -1 : 1;
+        $ids = array_map('intval', $db->query(
+            'SELECT id FROM lists WHERE archived_at IS NULL ORDER BY sort_pos, id'
+        )->fetchAll(PDO::FETCH_COLUMN));
+        $pos = array_search($id, $ids, true);
+        if ($pos !== false && isset($ids[$pos + $dir])) {
+            [$ids[$pos], $ids[$pos + $dir]] = [$ids[$pos + $dir], $ids[$pos]];
+            $upd = $db->prepare('UPDATE lists SET sort_pos = ? WHERE id = ?');
+            $db->beginTransaction();
+            try {
+                foreach ($ids as $i => $lid) {
+                    $upd->execute([$i + 1, $lid]);
+                }
+                $db->commit();
+            } catch (Throwable $e) {
+                if ($db->inTransaction()) {
+                    $db->rollBack();
+                }
+                throw $e;
+            }
+        }
+        json_out(state_payload($db, $listId));
 
     case 'list_manage':
         // Nur für den Verwaltungsbereich: alle Listen samt archivierten, dazu
@@ -421,7 +593,8 @@ switch ($action) {
                 'SELECT l.id, l.name, l.archived_at IS NOT NULL AS archived,
                         (SELECT COUNT(*) FROM list_items li WHERE li.list_id = l.id AND li.checked_at IS NULL) AS open_count,
                         (SELECT COUNT(*) FROM list_items li WHERE li.list_id = l.id)
-                      + (SELECT COUNT(*) FROM purchases p WHERE p.list_id = l.id) AS used
+                      + (SELECT COUNT(*) FROM purchases p WHERE p.list_id = l.id)
+                      + (SELECT COUNT(*) FROM item_moves m WHERE m.from_list_id = l.id OR m.to_list_id = l.id) AS used
                    FROM lists l
                   ORDER BY l.archived_at IS NOT NULL, l.sort_pos, l.id'
             )->fetchAll(),
@@ -430,7 +603,11 @@ switch ($action) {
     case 'list_restore':
         if (!$isPost) json_out(['ok' => false], 405);
         $id = (int)in_scalar($input, 'id');
-        $db->prepare('UPDATE lists SET archived_at = NULL WHERE id = ?')->execute([$id]);
+        // Zurückgeholte Listen kommen ans Ende der Leiste, statt sich irgendwo
+        // zwischen die inzwischen neu sortierten zu schieben.
+        $pos = (int)$db->query('SELECT COALESCE(MAX(sort_pos), 0) + 1 FROM lists WHERE archived_at IS NULL')->fetchColumn();
+        $db->prepare('UPDATE lists SET archived_at = NULL, sort_pos = ? WHERE id = ? AND archived_at IS NOT NULL')
+           ->execute([$pos, $id]);
         json_out(state_payload($db, $listId));
 
     case 'list_create':
@@ -478,8 +655,9 @@ switch ($action) {
         // Endgültig löschen nur, solange nichts daran hängt. Alles andere würde
         // Historie und Statistik zerreißen – dafür gibt es das Archivieren.
         $st = $db->prepare('SELECT (SELECT COUNT(*) FROM list_items WHERE list_id = ?)
-                                 + (SELECT COUNT(*) FROM purchases WHERE list_id = ?)');
-        $st->execute([$id, $id]);
+                                 + (SELECT COUNT(*) FROM purchases WHERE list_id = ?)
+                                 + (SELECT COUNT(*) FROM item_moves WHERE from_list_id = ? OR to_list_id = ?)');
+        $st->execute([$id, $id, $id, $id]);
         if ((int)$st->fetchColumn() > 0) {
             json_out(['ok' => false, 'error' => 'In dieser Liste stecken Artikel oder Einkäufe. '
                 . 'Sie lässt sich deshalb nur archivieren, nicht löschen.'], 422);

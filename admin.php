@@ -172,12 +172,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->beginTransaction();
             $db->exec('DELETE FROM list_items WHERE checked_at IS NOT NULL');
             $db->exec('DELETE FROM purchases');
+            // Verschiebungen gehören zur Statistik („Wo gibt es was?“) und gehen mit.
+            $db->exec('DELETE FROM item_moves');
             $db->commit();
             flash_set('success', 'Einkäufe und Statistik wurden zurückgesetzt. Artikel und die offenen Einträge aller Listen bleiben erhalten.');
         } elseif ($do === 'reset_all') {
             $db->beginTransaction();
             $db->exec('DELETE FROM list_items');
             $db->exec('DELETE FROM purchases');
+            $db->exec('DELETE FROM item_moves');
             $db->exec('DELETE FROM articles');
             $db->commit();
             flash_set('success', 'App zurückgesetzt: alle Artikel, Listeneinträge und Einkäufe wurden gelöscht. Die Listen selbst bleiben bestehen.');

@@ -14,7 +14,7 @@ declare(strict_types=1);
  */
 
 /** Stand des Schemas, den dieser Code erwartet. Bei jeder Schemaänderung erhöhen. */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 /** Name der Liste, in die beim Update von Schema 1 alle bisherigen Daten wandern. */
 const DEFAULT_LIST_NAME = 'Einkaufsliste';
@@ -39,6 +39,16 @@ function schema_column_exists(PDO $db, string $table, string $column): bool
     );
     $st->execute([$table, $column]);
     return $st->fetchColumn() !== false;
+}
+
+function schema_column_nullable(PDO $db, string $table, string $column): bool
+{
+    $st = $db->prepare(
+        'SELECT IS_NULLABLE FROM information_schema.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1'
+    );
+    $st->execute([$table, $column]);
+    return $st->fetchColumn() === 'YES';
 }
 
 function schema_index_exists(PDO $db, string $table, string $index): bool
@@ -156,6 +166,7 @@ function create_schema(PDO $db): void
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             list_id INT UNSIGNED NOT NULL,
             article_id INT UNSIGNED NOT NULL,
+            amount VARCHAR(40) DEFAULT NULL,
             details VARCHAR(255) DEFAULT NULL,
             added_by INT UNSIGNED NOT NULL,
             added_at DATETIME NOT NULL,
@@ -176,6 +187,7 @@ function create_schema(PDO $db): void
             CONSTRAINT fk_li_purchase FOREIGN KEY (purchase_id) REFERENCES purchases(id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
+    create_item_moves_table($db);
     $db->exec("
         CREATE TABLE IF NOT EXISTS login_attempts (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -185,6 +197,38 @@ function create_schema(PDO $db): void
             attempted_at DATETIME NOT NULL,
             INDEX idx_user_time (username, attempted_at),
             INDEX idx_ip_time (ip, attempted_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+}
+
+/**
+ * Protokoll der Verschiebungen zwischen Listen (seit Version 1.3).
+ *
+ * Eine Zeile je verschobenem Artikel: aus welcher Liste, in welche, wann und von
+ * wem. Daraus lässt sich später ablesen, was man wo nicht bekommen hat – und im
+ * Zusammenspiel mit den Käufen, wo man es am besten bekommt. Gehört ein Artikel
+ * nicht mehr zur Datenbank, verschwinden seine Verschiebungen mit ihm.
+ *
+ * Als eigene Funktion, weil Neuinstallation und Update dieselbe Tabelle anlegen
+ * müssen und zwei Fassungen derselben Anweisung früher oder später auseinanderlaufen.
+ */
+function create_item_moves_table(PDO $db): void
+{
+    $db->exec("
+        CREATE TABLE IF NOT EXISTS item_moves (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            article_id INT UNSIGNED NOT NULL,
+            from_list_id INT UNSIGNED NOT NULL,
+            to_list_id INT UNSIGNED NOT NULL,
+            moved_by INT UNSIGNED NOT NULL,
+            moved_at DATETIME NOT NULL,
+            INDEX idx_moved_at (moved_at),
+            INDEX idx_article (article_id, moved_at),
+            INDEX idx_from (from_list_id, moved_at),
+            CONSTRAINT fk_im_article FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE,
+            CONSTRAINT fk_im_from FOREIGN KEY (from_list_id) REFERENCES lists(id),
+            CONSTRAINT fk_im_to FOREIGN KEY (to_list_id) REFERENCES lists(id),
+            CONSTRAINT fk_im_user FOREIGN KEY (moved_by) REFERENCES users(id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
 }
@@ -239,10 +283,18 @@ function migrate_schema(PDO $db): void
         if (!schema_column_exists($db, $table, 'list_id')) {
             $db->exec("ALTER TABLE `$table` ADD COLUMN list_id INT UNSIGNED NULL AFTER id");
         }
-        // Altbestand in die Standardliste holen – auch dann, wenn ein früherer
-        // Durchlauf nach dem ALTER abgebrochen ist.
-        $db->prepare("UPDATE `$table` SET list_id = ? WHERE list_id IS NULL")->execute([$listId]);
-        $db->exec("ALTER TABLE `$table` MODIFY COLUMN list_id INT UNSIGNED NOT NULL");
+        // Nur solange die Spalte noch NULL zulässt: Altbestand in die
+        // Standardliste holen und erst danach verbindlich machen – auch dann,
+        // wenn ein früherer Durchlauf nach dem ALTER abgebrochen ist.
+        //
+        // Die Prüfung ist zwingend. Spätere Schemaversionen durchlaufen diese
+        // Funktion erneut, und dann trägt list_id längst einen Fremdschlüssel.
+        // Ein bedingungsloses MODIFY würde die Tabelle unnötig neu aufbauen und
+        // kann an „used in a foreign key constraint“ scheitern.
+        if (schema_column_nullable($db, $table, 'list_id')) {
+            $db->prepare("UPDATE `$table` SET list_id = ? WHERE list_id IS NULL")->execute([$listId]);
+            $db->exec("ALTER TABLE `$table` MODIFY COLUMN list_id INT UNSIGNED NOT NULL");
+        }
     }
 
     if (!schema_index_exists($db, 'list_items', 'idx_list_open')) {
@@ -266,6 +318,14 @@ function migrate_schema(PDO $db): void
     if (!schema_constraint_exists($db, 'purchases', 'fk_p_list')) {
         $db->exec('ALTER TABLE purchases ADD CONSTRAINT fk_p_list FOREIGN KEY (list_id) REFERENCES lists(id)');
     }
+
+    // Schritt 2 → 3 (Version 1.3): eigenes Mengenfeld je Listeneintrag und das
+    // Protokoll der Verschiebungen zwischen Listen. Beides ist rein additiv –
+    // die Mengenspalte darf leer bleiben, und das Protokoll beginnt leer.
+    if (!schema_column_exists($db, 'list_items', 'amount')) {
+        $db->exec('ALTER TABLE list_items ADD COLUMN amount VARCHAR(40) DEFAULT NULL AFTER article_id');
+    }
+    create_item_moves_table($db);
 
     $st = $db->prepare(
         'INSERT INTO app_meta (meta_key, meta_value) VALUES (?, ?)

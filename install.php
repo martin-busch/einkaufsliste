@@ -15,7 +15,7 @@ declare(strict_types=1);
 
 // install.php läuft bewusst ohne inc/bootstrap.php – die Version steht daher hier
 // noch einmal separat und muss bei einem Release mitgezogen werden.
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.3';
 // PHP 8.1 ist seit dem 31.12.2025 End of Life, 8.2 erhält nur noch bis Ende 2026
 // Sicherheitsupdates. 8.3 ist die älteste Version, die noch gepflegt wird – und
 // bei allen gängigen Hostern ohne Aufpreis wählbar.
