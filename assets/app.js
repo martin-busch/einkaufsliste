@@ -196,7 +196,7 @@
     /** Umschaltleiste: je Liste eine Schaltfläche mit Anzahl offener Artikel. */
     function renderTabs(state) {
         if (!listTabs || !state.lists) { return; }
-        listTabs.innerHTML = state.lists.map(function (l) {
+        var html = state.lists.map(function (l) {
             var aktiv = Number(l.id) === Number(state.list);
             return '<button type="button" class="list-tab' + (aktiv ? ' active' : '') + '"'
                 + ' data-list="' + Number(l.id) + '"' + (aktiv ? ' aria-current="true"' : '') + '>'
@@ -204,12 +204,57 @@
                 + (Number(l.open_count) > 0 ? '<span class="list-tab-count">' + Number(l.open_count) + '</span>' : '')
                 + '</button>';
         }).join('');
+        if (html === listTabs.dataset.html) { return; }   // unverändert: nichts anfassen
+        listTabs.dataset.html = html;
+        listTabs.innerHTML = html;
         // Mehr als eine Liste? Dann lohnt die Leiste – sonst nimmt sie nur Platz.
         listTabs.parentNode.classList.toggle('single', state.lists.length < 2);
+        showActiveTab();
+    }
 
-        var aktive = listTabs.querySelector('.list-tab.active');
-        if (aktive && aktive.scrollIntoView) {
-            aktive.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    /**
+     * Schiebt die Leiste seitlich, bis der aktive Reiter sichtbar ist.
+     * Bewusst nicht scrollIntoView(): Das scrollt auch die ganze Seite und zog
+     * sie nach jedem Abhaken wieder nach oben zur Leiste.
+     */
+    function showActiveTab() {
+        var aktive = listTabs && listTabs.querySelector('.list-tab.active');
+        if (!aktive) { return; }
+        var links = aktive.getBoundingClientRect().left - listTabs.getBoundingClientRect().left + listTabs.scrollLeft;
+        var rechts = links + aktive.offsetWidth;
+        if (links < listTabs.scrollLeft) {
+            listTabs.scrollLeft = links;
+        } else if (rechts > listTabs.scrollLeft + listTabs.clientWidth) {
+            listTabs.scrollLeft = rechts - listTabs.clientWidth;
+        }
+    }
+
+    /**
+     * Gleicht eine Liste mit dem neuen Stand ab, statt sie komplett neu zu bauen:
+     * Unveränderte Zeilen bleiben dieselben DOM-Knoten. So behält der Browser
+     * seinen Bezugspunkt beim Scrollen, und nichts flackert.
+     */
+    function patchList(container, html) {
+        var tpl = document.createElement('template');
+        tpl.innerHTML = html;
+        var alt = {};
+        Array.prototype.forEach.call(container.children, function (el) {
+            if (el.dataset.id) { alt[el.dataset.id] = el; }
+        });
+        var cursor = container.firstChild;
+        Array.prototype.slice.call(tpl.content.children).forEach(function (neu) {
+            var vorher = alt[neu.dataset.id];
+            var knoten = (vorher && vorher.outerHTML === neu.outerHTML) ? vorher : neu;
+            if (knoten === cursor) {
+                cursor = cursor.nextSibling;
+            } else {
+                container.insertBefore(knoten, cursor);
+            }
+        });
+        while (cursor) {
+            var weg = cursor;
+            cursor = cursor.nextSibling;
+            container.removeChild(weg);
         }
     }
 
@@ -225,11 +270,11 @@
         renderTabs(state);
 
         // Offene Artikel
-        openList.innerHTML = state.open.map(function (i) { return itemRow(i, false); }).join('');
+        patchList(openList, state.open.map(function (i) { return itemRow(i, false); }).join(''));
         emptyHint.classList.toggle('d-none', state.open.length > 0);
 
         // Abgehakte Artikel (durchgestrichen, bis jemand aufräumt)
-        doneList.innerHTML = state.done.map(function (i) { return itemRow(i, true); }).join('');
+        patchList(doneList, state.done.map(function (i) { return itemRow(i, true); }).join(''));
         doneWrap.classList.toggle('d-none', state.done.length === 0);
         doneCount.textContent = state.done.length;
 
@@ -290,7 +335,12 @@
         addName.value = '';
         if (addAmount) { addAmount.value = ''; }
         addDetails.value = '';
-        addName.focus();
+        // preventScroll: Das Feld steht ohnehin sichtbar oben (es klebt beim
+        // Scrollen fest). Ohne die Option scrollt vor allem iOS trotzdem.
+        addName.focus({ preventScroll: true });
+        Array.prototype.forEach.call(suggestionsEl.querySelectorAll('.chip-selected'), function (c) {
+            c.classList.remove('chip-selected');
+        });
         loadSuggestions('');
     }
 
@@ -565,9 +615,14 @@
             .then(function (r) { return r.json(); })
             .then(function (res) {
                 if (!res.ok) { return; }
-                suggestionsEl.innerHTML = res.suggestions.map(function (s) {
+                var html = res.suggestions.map(function (s) {
                     return '<button type="button" class="chip" data-name="' + esc(s.name) + '">' + esc(s.name) + '</button>';
                 }).join('');
+                if (html === suggestionsEl.dataset.html) { return; }
+                suggestionsEl.dataset.html = html;
+                suggestionsEl.innerHTML = html;
+                // Die Zeile scrollt seitlich – neue Vorschläge beginnen wieder links.
+                suggestionsEl.scrollLeft = 0;
             }).catch(function () {});
     }
 
@@ -586,7 +641,7 @@
         Array.prototype.forEach.call(suggestionsEl.querySelectorAll('.chip'), function (c) {
             c.classList.toggle('chip-selected', c === chip);
         });
-        (addAmount || addDetails).focus();
+        (addAmount || addDetails).focus({ preventScroll: true });
     });
 
     // Wer den übernommenen Namen von Hand ändert, hebt die Auswahl wieder auf.

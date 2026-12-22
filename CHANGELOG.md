@@ -4,6 +4,28 @@ Alle nennenswerten Änderungen an der Einkaufsliste. Das Format orientiert sich 
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionierung an
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.3.2] – 2026-12-22
+
+### Behoben
+
+- **Kein Springen mehr beim Eintragen und Abhaken auf dem Handy.** Vier Ursachen,
+  die sich gegenseitig verstärkten:
+  - Nach jedem Neuaufbau rückte die App den aktiven Reiter der Listenleiste mit
+    `scrollIntoView()` ins Bild. Das scrollt aber nicht nur die Leiste seitlich,
+    sondern auch die ganze Seite – wer weiter unten abhakte, landete wieder oben.
+    Die Leiste wird jetzt nur noch seitlich verschoben.
+  - Die Vorschläge in der mitlaufenden Eingabekarte brachen je nach Eingabe in eine
+    bis vier Zeilen um oder verschwanden ganz. Die Liste darunter sprang bei jedem
+    Tastendruck und nach jedem Eintragen um diese Höhe. Sie stehen jetzt in einer
+    Zeile mit fester Höhe, weitere Vorschläge lassen sich seitlich wischen.
+  - Die Liste wurde bei jeder Änderung komplett neu gebaut. Jetzt werden nur noch
+    die geänderten Zeilen ausgetauscht; der Browser behält seinen Bezugspunkt, und
+    der regelmäßige Abgleich lässt eine unveränderte Liste ganz in Ruhe.
+  - Der Hinweis „Keine Verbindung“ schob beim Ein- und Ausblenden alles nach unten.
+    Er schwebt jetzt unten über der Liste.
+- Nach dem Eintragen springt der Cursor zurück ins Artikelfeld, ohne dass iOS die
+  Seite dafür scrollt.
+
 ## [1.3.1] – 2026-12-20
 
 ### Geändert
@@ -307,6 +329,7 @@ Artikeldatenbank, Benutzer, Historie und Statistik bleiben vollständig erhalten
   (PHP + MySQL/MariaDB) mit Installations-Assistent, lernender Sortierung,
   Einkaufs-Modus, Autocomplete, Statistik, Benutzerverwaltung und Admin-Backend.
 
+[1.3.2]: ../../releases/tag/v1.3.2
 [1.3.1]: ../../releases/tag/v1.3.1
 [1.3]: ../../releases/tag/v1.3
 [1.2.1]: ../../releases/tag/v1.2.1
